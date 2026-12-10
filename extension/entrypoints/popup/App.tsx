@@ -3,10 +3,11 @@ import {
   Download,
   FolderOpen,
   History,
-  ListChecks,
+  Layers,
+  Link2,
   Loader2,
   RotateCcw,
-  Settings as SettingsIcon,
+  SlidersHorizontal,
   Stethoscope,
   Trash2,
   XCircle,
@@ -256,57 +257,76 @@ export default function App() {
   const activeCount = state.jobs.length;
 
   return (
-    <div className="flex min-h-[540px] flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+    <div className="flex h-[560px] flex-col bg-light-background text-light-on-surface dark:bg-dark-background dark:text-dark-on-surface">
       {settingsLoaded && !settings.acceptedTermsNotice && (
         <FirstRunNotice
           onAccept={() => void saveSettings({ ...settings, acceptedTermsNotice: true })}
         />
       )}
 
-      {/* Header */}
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white">
-            <Download className="h-4 w-4" />
-          </div>
-          <div>
-            <h1 className="text-sm font-bold leading-none">LocalGrab</h1>
-            <p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">
-              {state.connected ? 'Host connected' : 'Host disconnected'}
-            </p>
-          </div>
+      {/* Extension Header */}
+      <header className="sticky top-0 z-30 flex h-12 shrink-0 items-center justify-between gap-2 border-b border-light-outline-variant bg-light-surface/90 px-4 backdrop-blur-md dark:border-dark-outline-variant dark:bg-dark-surface/90">
+        <div className="flex min-w-0 items-center gap-2">
+          <img
+            src="/icon/128.png"
+            alt="Vidora"
+            className="h-6 w-6 shrink-0 rounded-[6px] object-cover"
+          />
+          <span className="truncate text-[14px] font-semibold leading-[20px] tracking-[-0.1px]">
+            Vidora
+          </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            const order: UserSettings['theme'][] = ['system', 'light', 'dark'];
-            const nextTheme = order[(order.indexOf(settings.theme) + 1) % order.length];
-            void saveSettings({ ...settings, theme: nextTheme });
-          }}
-          title={`Theme: ${settings.theme}`}
-          className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-        >
-          {settings.theme === 'light' ? (
-            <Sun className="h-3.5 w-3.5" />
-          ) : settings.theme === 'dark' ? (
-            <Moon className="h-3.5 w-3.5" />
-          ) : (
-            <Monitor className="h-3.5 w-3.5" />
-          )}
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          <span
+            title={state.connected ? 'Host connected' : 'Host disconnected'}
+            className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 dark:border-dark-outline-variant dark:bg-dark-surface-container"
+          >
+            <span
+              role="status"
+              aria-label={state.connected ? 'Host connected' : 'Host disconnected'}
+              className={`inline-block h-1.5 w-1.5 rounded-full ${
+                state.connected
+                  ? 'bg-light-success dark:bg-dark-success'
+                  : 'bg-light-error dark:bg-dark-error'
+              }`}
+            />
+            <span className="text-[11px] font-medium leading-[14px] tracking-[0.2px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              {state.connected ? 'Host' : 'Offline'}
+            </span>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              const order: UserSettings['theme'][] = ['system', 'light', 'dark'];
+              const nextTheme = order[(order.indexOf(settings.theme) + 1) % order.length];
+              void saveSettings({ ...settings, theme: nextTheme });
+            }}
+            aria-label="Toggle color theme"
+            title={`Theme: ${settings.theme}`}
+            className="rounded-[8px] p-1.5 text-light-on-surface-variant transition hover:bg-light-surface-container dark:text-dark-on-surface-variant dark:hover:bg-dark-surface-container"
+          >
+            {settings.theme === 'light' ? (
+              <Sun className="h-4 w-4" />
+            ) : settings.theme === 'dark' ? (
+              <Moon className="h-4 w-4" />
+            ) : (
+              <Monitor className="h-4 w-4" />
+            )}
+          </button>
+        </div>
       </header>
 
-      {/* Navigation Tabs */}
-      <nav className="grid grid-cols-4 border-b border-slate-200 bg-white text-[11px] font-medium dark:border-slate-800 dark:bg-slate-900">
+      {/* Top Tab Bar */}
+      <nav
+        aria-label="Extension sections"
+        className="grid shrink-0 grid-cols-4 border-b border-light-outline-variant bg-light-surface px-4 dark:border-dark-outline-variant dark:bg-dark-surface"
+      >
         {[
           { id: 'download' as const, label: 'Download', icon: Download },
-          {
-            id: 'queue' as const,
-            label: activeCount > 0 ? `Queue (${activeCount})` : 'Queue',
-            icon: ListChecks,
-          },
-          { id: 'settings' as const, label: 'Settings', icon: SettingsIcon },
+          { id: 'queue' as const, label: 'Queue', icon: Layers, count: activeCount },
+          { id: 'settings' as const, label: 'Settings', icon: SlidersHorizontal },
           { id: 'doctor' as const, label: 'Doctor', icon: Stethoscope },
         ].map((item) => {
           const Icon = item.icon;
@@ -315,15 +335,21 @@ export default function App() {
             <button
               key={item.id}
               type="button"
+              aria-selected={active}
               onClick={() => setTab(item.id)}
-              className={`flex items-center justify-center gap-1.5 border-b-2 py-2.5 transition ${
+              className={`flex items-center justify-center gap-1 border-b-2 py-2.5 text-[12px] font-medium leading-[16px] tracking-[0.1px] transition ${
                 active
-                  ? 'border-indigo-600 text-indigo-600 dark:border-indigo-400 dark:text-indigo-400'
-                  : 'border-transparent text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                  ? 'border-light-primary text-light-on-surface dark:border-dark-primary dark:text-dark-on-surface'
+                  : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface dark:text-dark-on-surface-variant dark:hover:text-dark-on-surface'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
               <span>{item.label}</span>
+              {typeof item.count === 'number' && item.count > 0 && (
+                <span className="rounded-full bg-light-primary-container px-1.5 text-[11px] font-medium leading-[14px] tabular-nums text-light-on-primary-container dark:bg-dark-primary-container dark:text-dark-on-primary-container">
+                  {item.count}
+                </span>
+              )}
             </button>
           );
         })}
@@ -331,7 +357,7 @@ export default function App() {
 
       {/* Host Disconnected Banner */}
       {!state.connected && tab !== 'doctor' && (
-        <div className="mx-3 mt-3 flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="mx-4 mt-3 flex shrink-0 items-center justify-between rounded-[8px] border border-light-outline-variant bg-light-warning-container/70 px-3 py-2 text-[11px] text-light-on-warning-container dark:border-dark-outline-variant dark:bg-dark-warning-container/50 dark:text-dark-on-warning-container">
           <span>Native helper is not connected.</span>
           <button
             type="button"
@@ -344,13 +370,13 @@ export default function App() {
       )}
 
       {/* Main Content */}
-      <main className="flex-1 overflow-y-auto p-3 space-y-3">
+      <main className="flex-1 space-y-3 overflow-y-auto p-4">
         {actionMsg && (
           <div
-            className={`flex items-center gap-2 rounded-lg px-3 py-2 text-xs ${
+            className={`flex items-center gap-2 rounded-[8px] border border-light-outline-variant px-3 py-2 text-[12px] dark:border-dark-outline-variant ${
               actionMsg.type === 'error'
-                ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300'
-                : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300'
+                ? 'bg-light-error-container text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container'
+                : 'bg-light-success-container text-light-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container'
             }`}
           >
             {actionMsg.type === 'error' ? (
@@ -363,30 +389,38 @@ export default function App() {
         )}
 
         {tab === 'download' && (
-          <div className="space-y-3">
-            <div>
-              <label htmlFor="yt-url" className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+          <div className="flex flex-col gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium leading-[16px] tracking-[0.1px] text-light-on-surface dark:text-dark-on-surface">
                 YouTube Video or Shorts URL
-              </label>
-              <input
-                id="yt-url"
-                type="url"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                placeholder="https://www.youtube.com/watch?v=..."
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900"
-              />
-            </div>
+              </span>
+              <div className="relative flex items-center">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-2.5 text-light-on-surface-variant dark:text-dark-on-surface-variant"
+                >
+                  <Link2 className="h-4 w-4" />
+                </span>
+                <input
+                  id="yt-url"
+                  type="url"
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  className="w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest py-2 pl-8 pr-3 font-mono text-[12px] leading-[16px] text-light-on-surface placeholder:text-light-on-surface-variant/60 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-variant/60"
+                />
+              </div>
+            </label>
 
             {infoLoading && (
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-900">
-                <Loader2 className="h-4 w-4 animate-spin text-indigo-600" />
+              <div className="flex items-center gap-2 rounded-[12px] border border-light-outline-variant bg-light-surface-container-lowest p-3.5 text-[12px] text-light-on-surface-variant dark:border-dark-outline-variant dark:bg-dark-surface-container-low dark:text-dark-on-surface-variant">
+                <Loader2 className="h-4 w-4 animate-spin text-light-primary dark:text-dark-primary" />
                 <span>Inspecting video metadata...</span>
               </div>
             )}
 
             {infoError && (
-              <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300">
+              <div className="rounded-[12px] border border-light-outline-variant bg-light-error-container p-3 text-[12px] text-light-on-error-container dark:border-dark-outline-variant dark:bg-dark-error-container dark:text-dark-on-error-container">
                 {infoError}
               </div>
             )}
@@ -395,33 +429,33 @@ export default function App() {
               <VideoCard info={videoInfo} isShorts={extracted?.isShorts} />
             )}
 
-            {/* Format Picker */}
-            <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3 dark:border-slate-800 dark:bg-slate-900">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+            {/* Format Picker Card */}
+            <div className="flex flex-col gap-3 rounded-[12px] border border-light-outline-variant bg-light-surface-container-lowest p-3.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
+              <label className="flex flex-col gap-1">
+                <span className="text-[12px] font-medium leading-[16px] tracking-[0.1px] text-light-on-surface dark:text-dark-on-surface">
                   Format
-                </label>
+                </span>
                 <select
                   value={preset}
                   onChange={(e) => setPreset(e.target.value as FormatPreset)}
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+                  className="w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-2 text-[13px] leading-[18px] text-light-on-surface focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container dark:text-dark-on-surface"
                 >
                   <option value="best_mp4">Best Video + Audio (MP4)</option>
                   <option value="video_resolution">Specific Resolution (MP4)</option>
                   <option value="audio_m4a">Audio Only (M4A)</option>
                   <option value="audio_mp3">Audio Only (MP3)</option>
                 </select>
-              </div>
+              </label>
 
               {preset === 'video_resolution' && (
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[12px] font-medium leading-[16px] tracking-[0.1px] text-light-on-surface dark:text-dark-on-surface">
                     Max Resolution
-                  </label>
+                  </span>
                   <select
                     value={resolution}
                     onChange={(e) => setResolution(Number(e.target.value))}
-                    className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800"
+                    className="w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-2 font-mono text-[12px] text-light-on-surface focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container dark:text-dark-on-surface"
                   >
                     {(videoInfo?.resolutions?.length
                       ? videoInfo.resolutions
@@ -432,16 +466,16 @@ export default function App() {
                       </option>
                     ))}
                   </select>
-                </div>
+                </label>
               )}
 
-              <div className="flex flex-wrap items-center gap-4 pt-1 text-xs">
-                <label className="inline-flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-5 pt-0.5 text-[13px]">
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
                     checked={subtitles}
                     onChange={(e) => setSubtitles(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
+                    className="h-3.5 w-3.5 rounded-[4px] border-light-outline-variant accent-accent dark:border-dark-outline-variant"
                   />
                   <span>Subtitles</span>
                 </label>
@@ -452,15 +486,15 @@ export default function App() {
                     onChange={(e) => setSubtitleLang(e.target.value)}
                     placeholder="en"
                     aria-label="Subtitle language"
-                    className="w-14 rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                    className="w-14 rounded-[6px] border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 font-mono text-[12px] focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container"
                   />
                 )}
-                <label className="inline-flex items-center gap-1.5">
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
                   <input
                     type="checkbox"
                     checked={thumbnail}
                     onChange={(e) => setThumbnail(e.target.checked)}
-                    className="rounded border-slate-300 text-indigo-600"
+                    className="h-3.5 w-3.5 rounded-[4px] border-light-outline-variant accent-accent dark:border-dark-outline-variant"
                   />
                   <span>Thumbnail</span>
                 </label>
@@ -475,7 +509,7 @@ export default function App() {
                   Boolean(videoInfo?.is_live)
                 }
                 onClick={() => void handleStartDownload()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex w-full items-center justify-center gap-2 rounded-[8px] bg-light-primary py-2.5 text-[13px] font-medium leading-[18px] text-light-on-primary transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
               >
                 {startingDownload ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -492,40 +526,47 @@ export default function App() {
           <div className="space-y-4">
             {/* Active Queue */}
             <section className="space-y-2">
-              <h2 className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <h2 className="text-[12px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 Active Queue ({state.jobs.length})
               </h2>
               {state.jobs.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400 dark:border-slate-800">
+                <p className="rounded-[12px] border border-dashed border-light-outline-variant p-4 text-center text-[12px] text-light-on-surface-variant dark:border-dark-outline-variant dark:text-dark-on-surface-variant">
                   No active downloads.
                 </p>
               ) : (
                 state.jobs.map((job) => (
                   <div
                     key={job.job_id}
-                    className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
+                    className="flex flex-col gap-2 rounded-[12px] border border-light-outline-variant bg-light-surface-container-lowest p-3.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold">{job.title}</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-[13px] font-semibold tracking-[-0.1px]">
+                            {job.title}
+                          </p>
+                          <span className="shrink-0 font-mono text-[12px] tabular-nums text-light-primary dark:text-dark-primary">
+                            {job.progress_percent.toFixed(0)}%
+                          </span>
+                        </div>
+                        <p className="mt-0.5 font-mono text-[11px] tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
                           {job.status === 'merging'
                             ? 'Merging with FFmpeg...'
-                            : `${job.progress_percent.toFixed(1)}% · ${formatBytes(job.speed_bytes_per_sec)}/s · ETA ${formatEta(job.eta_seconds)}`}
+                            : `${formatBytes(job.speed_bytes_per_sec)}/s · ETA ${formatEta(job.eta_seconds)}`}
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={() => void handleCancel(job.job_id)}
                         title="Cancel download"
-                        className="rounded p-1 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/50"
+                        className="rounded-[6px] p-1 text-light-error transition hover:bg-light-error-container dark:text-dark-error dark:hover:bg-dark-error-container"
                       >
                         <XCircle className="h-4 w-4" />
                       </button>
                     </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-light-surface-container dark:bg-dark-surface-container">
                       <div
-                        className="h-full bg-indigo-600 transition-all"
+                        className="h-full rounded-full bg-accent transition-all"
                         style={{ width: `${Math.min(100, job.progress_percent)}%` }}
                       />
                     </div>
@@ -537,7 +578,7 @@ export default function App() {
             {/* History */}
             <section className="space-y-2">
               <div className="flex items-center justify-between">
-                <h2 className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <h2 className="flex items-center gap-1.5 text-[12px] font-medium text-light-on-surface-variant dark:text-dark-on-surface-variant">
                   <History className="h-3.5 w-3.5" />
                   History ({state.history.length})
                 </h2>
@@ -545,7 +586,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => void sendBgMessage({ type: 'CLEAR_HISTORY' })}
-                    className="text-[11px] text-slate-500 hover:text-rose-600"
+                    className="text-[11px] font-medium text-light-on-surface-variant transition hover:text-light-error dark:text-dark-on-surface-variant dark:hover:text-dark-error"
                   >
                     Clear All
                   </button>
@@ -553,19 +594,21 @@ export default function App() {
               </div>
 
               {state.history.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-400 dark:border-slate-800">
+                <p className="rounded-[12px] border border-dashed border-light-outline-variant p-4 text-center text-[12px] text-light-on-surface-variant dark:border-dark-outline-variant dark:text-dark-on-surface-variant">
                   No completed or past downloads yet.
                 </p>
               ) : (
                 state.history.map((item) => (
                   <div
                     key={item.job_id}
-                    className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900"
+                    className="rounded-[12px] border border-light-outline-variant bg-light-surface-container-lowest p-3 dark:border-dark-outline-variant dark:bg-dark-surface-container-low"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <p className="truncate text-xs font-semibold">{item.title}</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                        <p className="truncate text-[13px] font-semibold tracking-[-0.1px]">
+                          {item.title}
+                        </p>
+                        <p className="mt-0.5 font-mono text-[11px] tabular-nums text-light-on-surface-variant dark:text-dark-on-surface-variant">
                           {item.status === 'complete'
                             ? `Complete · ${formatBytes(item.file_size_bytes)}`
                             : item.status === 'cancelled'
@@ -573,7 +616,7 @@ export default function App() {
                               : item.error_message || 'Failed'}
                         </p>
                         {item.warning && (
-                          <p className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
+                          <p className="mt-1 text-[11px] text-light-warning dark:text-dark-warning">
                             {item.warning}
                           </p>
                         )}
@@ -584,7 +627,7 @@ export default function App() {
                             type="button"
                             onClick={() => void handleOpenFolder(item.file_path!, item.download_dir)}
                             title="Open containing folder"
-                            className="rounded p-1 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                            className="rounded-[6px] p-1 text-light-primary transition hover:bg-light-primary-container dark:text-dark-primary dark:hover:bg-dark-primary-container"
                           >
                             <FolderOpen className="h-4 w-4" />
                           </button>
@@ -594,7 +637,7 @@ export default function App() {
                             type="button"
                             onClick={() => void handleStartDownload(item)}
                             title="Retry download"
-                            className="rounded p-1 text-indigo-600 hover:bg-indigo-50 dark:text-indigo-400 dark:hover:bg-indigo-950/50"
+                            className="rounded-[6px] p-1 text-light-primary transition hover:bg-light-primary-container dark:text-dark-primary dark:hover:bg-dark-primary-container"
                           >
                             <RotateCcw className="h-4 w-4" />
                           </button>
@@ -603,7 +646,7 @@ export default function App() {
                           type="button"
                           onClick={() => void sendBgMessage({ type: 'REMOVE_HISTORY', jobId: item.job_id })}
                           title="Remove from history"
-                          className="rounded p-1 text-slate-400 hover:text-rose-500"
+                          className="rounded-[6px] p-1 text-light-on-surface-variant transition hover:text-light-error dark:text-dark-on-surface-variant dark:hover:text-dark-error"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -617,35 +660,35 @@ export default function App() {
         )}
 
         {tab === 'settings' && (
-          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 text-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="space-y-3 rounded-[12px] border border-light-outline-variant bg-light-surface-container-lowest p-3.5 text-[12px] dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
             <div>
-              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                Download Folder (blank = ~/Downloads/LocalGrab)
+              <label className="block text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">
+                Download Folder <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">(blank = ~/Downloads/LocalGrab)</span>
               </label>
               <input
                 type="text"
                 value={settings.downloadDir}
                 onChange={(e) => void saveSettings({ ...settings, downloadDir: e.target.value })}
                 placeholder="~/Downloads/LocalGrab"
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                className="mt-1 w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 font-mono text-[12px] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest"
               />
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+              <label className="block text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">
                 Filename Template
               </label>
               <input
                 type="text"
                 value={settings.filenameTemplate}
                 onChange={(e) => void saveSettings({ ...settings, filenameTemplate: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-mono dark:border-slate-700 dark:bg-slate-800"
+                className="mt-1 w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 font-mono text-[12px] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                <label className="block text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">
                   Concurrency (1-4)
                 </label>
                 <input
@@ -659,12 +702,12 @@ export default function App() {
                       concurrency: Math.min(4, Math.max(1, Number(e.target.value) || 1)),
                     })
                   }
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                  className="mt-1 w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 font-mono text-[12px] tabular-nums focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                <label className="block text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">
                   Rate Limit (e.g. 2M, 500K)
                 </label>
                 <input
@@ -672,13 +715,13 @@ export default function App() {
                   value={settings.rateLimit}
                   onChange={(e) => void saveSettings({ ...settings, rateLimit: e.target.value })}
                   placeholder="Unlimited"
-                  className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                  className="mt-1 w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 font-mono text-[12px] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+              <label className="block text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">
                 Default Format
               </label>
               <select
@@ -688,7 +731,7 @@ export default function App() {
                   setPreset(next);
                   void saveSettings({ ...settings, defaultPreset: next });
                 }}
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                className="mt-1 w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 text-[13px] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container"
               >
                 <option value="best_mp4">Best Video + Audio (MP4)</option>
                 <option value="video_resolution">Specific Resolution (MP4)</option>
@@ -697,8 +740,8 @@ export default function App() {
               </select>
             </div>
 
-            <div className="border-t border-slate-100 pt-3 dark:border-slate-800">
-              <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+            <div className="border-t border-light-outline-variant pt-3 dark:border-dark-outline-variant">
+              <label className="block text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">
                 Browser Cookies (Optional, Off by Default)
               </label>
               <select
@@ -709,7 +752,7 @@ export default function App() {
                     cookiesFromBrowser: e.target.value as UserSettings['cookiesFromBrowser'],
                   })
                 }
-                className="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800"
+                className="mt-1 w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 text-[13px] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container"
               >
                 <option value="">Disabled (Recommended)</option>
                 <option value="chrome">Chrome</option>
@@ -717,7 +760,7 @@ export default function App() {
                 <option value="edge">Edge</option>
                 <option value="firefox">Firefox</option>
               </select>
-              <p className="mt-1.5 text-[10px] leading-relaxed text-amber-700 dark:text-amber-400">
+              <p className="mt-1.5 text-[11px] leading-[15px] text-light-warning dark:text-dark-warning">
                 Risk notice: Reading browser cookies uses your logged-in YouTube session for yt-dlp requests. Excess automated downloads while signed in can trigger account rate-limits or security checks.
               </p>
             </div>

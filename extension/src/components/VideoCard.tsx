@@ -9,64 +9,65 @@ interface VideoCardProps {
 
 export function VideoCard({ info, isShorts }: VideoCardProps) {
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
-      <div className="flex gap-3 p-3">
+    <div className="overflow-hidden rounded-[12px] border border-light-outline-variant bg-light-surface-container-lowest p-3 dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
+      <div className="flex items-start gap-3">
         {info.thumbnail ? (
           <img
             src={info.thumbnail}
             alt={info.title}
-            className="h-20 w-32 shrink-0 rounded-lg object-cover bg-slate-200 dark:bg-slate-800"
+            className="w-24 aspect-video shrink-0 rounded-[6px] bg-light-surface-container object-cover dark:bg-dark-surface-container"
           />
         ) : (
-          <div className="flex h-20 w-32 shrink-0 items-center justify-center rounded-lg bg-slate-200 text-xs text-slate-500 dark:bg-slate-800">
-            No thumbnail
+          <div className="flex w-24 aspect-video shrink-0 items-center justify-center rounded-[6px] bg-light-surface-container text-[11px] text-light-on-surface-variant dark:bg-dark-surface-container dark:text-dark-on-surface-variant">
+            No preview
           </div>
         )}
 
         <div className="min-w-0 flex-1">
           <h3
             title={info.title}
-            className="line-clamp-2 text-xs font-semibold leading-snug text-slate-900 dark:text-slate-100"
+            className="line-clamp-2 text-[13px] font-semibold leading-[18px] tracking-[-0.1px] text-light-on-surface dark:text-dark-on-surface"
           >
             {info.title}
           </h3>
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-            <span className="inline-flex items-center gap-1 truncate max-w-[140px]">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="inline-flex max-w-[145px] items-center gap-1 truncate">
               <User className="h-3 w-3 shrink-0" />
-              {info.channel}
+              <span className="truncate">{info.channel}</span>
             </span>
-            <span className="inline-flex items-center gap-1">
+            <span className="inline-flex items-center gap-1 font-mono tabular-nums">
               <Clock className="h-3 w-3 shrink-0" />
               {formatDuration(info.duration)}
             </span>
           </div>
 
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {isShorts && (
-              <span className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-medium text-rose-700 dark:bg-rose-950/60 dark:text-rose-300">
-                Shorts
-              </span>
-            )}
-            {info.is_live && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-950/60 dark:text-red-300">
-                <Radio className="h-2.5 w-2.5" />
-                Live Stream (Unsupported)
-              </span>
-            )}
-            {info.license && (
-              <span
-                title={info.license}
-                className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-              >
-                <Scale className="h-2.5 w-2.5 shrink-0" />
-                <span className="truncate max-w-[180px]">{info.license}</span>
-              </span>
-            )}
-          </div>
+          {(isShorts || info.is_live || info.license) && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {isShorts && (
+                <span className="inline-flex items-center rounded-full bg-light-error-container px-2 py-0.5 text-[10px] font-medium text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container">
+                  Shorts
+                </span>
+              )}
+              {info.is_live && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-light-error-container px-2 py-0.5 text-[10px] font-medium text-light-on-error-container dark:bg-dark-error-container dark:text-dark-on-error-container">
+                  <Radio className="h-2.5 w-2.5" />
+                  Live Stream (Unsupported)
+                </span>
+              )}
+              {info.license && (
+                <span
+                  title={info.license}
+                  className="inline-flex items-center gap-1 rounded-full bg-light-success-container px-2 py-0.5 text-[10px] font-medium text-light-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container"
+                >
+                  <Scale className="h-2.5 w-2.5 shrink-0" />
+                  <span className="max-w-[175px] truncate">{info.license}</span>
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
   );
 }
-

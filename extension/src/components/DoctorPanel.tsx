@@ -47,16 +47,25 @@ export function DoctorPanel({
   return (
     <div className="space-y-3">
       {/* Native Host Connection Status */}
-      <div className="rounded-xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between">
+      <div className="rounded-[12px] border border-light-outline-variant bg-light-surface-container-lowest p-3.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {connected ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+              <CheckCircle2 className="h-4 w-4 text-light-success dark:text-dark-success" />
             ) : (
-              <XCircle className="h-4 w-4 text-rose-500" />
+              <XCircle className="h-4 w-4 text-light-error dark:text-dark-error" />
             )}
-            <span className="text-xs font-semibold">
-              Native Host: {connected ? 'Connected' : 'Disconnected'}
+            <span className="text-[13px] font-semibold tracking-[-0.1px]">
+              Native Host:{' '}
+              <span
+                className={
+                  connected
+                    ? 'text-light-success dark:text-dark-success'
+                    : 'text-light-error dark:text-dark-error'
+                }
+              >
+                {connected ? 'Connected' : 'Disconnected'}
+              </span>
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -64,7 +73,7 @@ export function DoctorPanel({
               <button
                 type="button"
                 onClick={onReconnect}
-                className="rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-700"
+                className="rounded-[6px] bg-light-primary px-2.5 py-1 text-[11px] font-medium text-light-on-primary transition hover:opacity-90 dark:bg-dark-primary dark:text-dark-on-primary"
               >
                 Reconnect
               </button>
@@ -73,7 +82,7 @@ export function DoctorPanel({
               type="button"
               onClick={onRefresh}
               disabled={loading || !connected}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1 rounded-[6px] border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1 text-[11px] font-medium text-light-on-surface transition hover:border-light-primary disabled:opacity-50 dark:border-dark-outline-variant dark:bg-dark-surface-container dark:text-dark-on-surface dark:hover:border-dark-primary"
             >
               <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
               Check
@@ -82,18 +91,20 @@ export function DoctorPanel({
         </div>
 
         {!connected && (
-          <div className="mt-3 rounded-lg bg-amber-50 p-3 text-[11px] text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-            <p className="font-semibold flex items-center gap-1.5">
+          <div className="mt-3 rounded-[8px] border border-light-outline-variant bg-light-warning-container/60 p-3 text-[11px] text-light-on-warning-container dark:border-dark-outline-variant dark:bg-dark-warning-container/40 dark:text-dark-on-warning-container">
+            <p className="flex items-center gap-1.5 font-semibold">
               <Terminal className="h-3.5 w-3.5" />
               Install the Native Messaging Host
             </p>
-            {hostError && <p className="mt-1 text-rose-700 dark:text-rose-300">{hostError}</p>}
+            {hostError && (
+              <p className="mt-1 text-light-error dark:text-dark-error">{hostError}</p>
+            )}
             <p className="mt-2 font-medium">Windows (PowerShell):</p>
-            <code className="mt-1 block rounded bg-slate-900 px-2 py-1 text-[10px] text-slate-100">
+            <code className="mt-1 block rounded-[6px] bg-dark-surface-container-lowest px-2.5 py-1.5 font-mono text-[11px] text-dark-on-surface">
               .\installer\install.ps1
             </code>
             <p className="mt-2 font-medium">macOS / Linux:</p>
-            <code className="mt-1 block rounded bg-slate-900 px-2 py-1 text-[10px] text-slate-100">
+            <code className="mt-1 block rounded-[6px] bg-dark-surface-container-lowest px-2.5 py-1.5 font-mono text-[11px] text-dark-on-surface">
               ./installer/install.sh
             </code>
           </div>
@@ -102,14 +113,14 @@ export function DoctorPanel({
 
       {/* Environment Diagnostics */}
       {connected && report && (
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold">Environment Doctor</h3>
+        <div className="space-y-2.5 rounded-[12px] border border-light-outline-variant bg-light-surface-container-lowest p-3.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-semibold tracking-[-0.1px]">Environment Doctor</h3>
             <button
               type="button"
               onClick={handleUpdate}
               disabled={updating}
-              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-[6px] bg-light-primary px-2.5 py-1 text-[11px] font-medium text-light-on-primary transition hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
             >
               <DownloadCloud className={`h-3 w-3 ${updating ? 'animate-pulse' : ''}`} />
               {updating ? 'Updating...' : 'Update yt-dlp'}
@@ -117,51 +128,74 @@ export function DoctorPanel({
           </div>
 
           {updateMsg && (
-            <p className="rounded-md bg-slate-100 px-2.5 py-1.5 text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+            <p className="rounded-[6px] bg-light-surface-container-low px-2.5 py-1.5 text-[11px] text-light-on-surface dark:bg-dark-surface-container dark:text-dark-on-surface">
               {updateMsg}
             </p>
           )}
 
-          <dl className="divide-y divide-slate-100 text-xs dark:divide-slate-800">
-            <div className="flex justify-between py-1.5">
-              <dt className="text-slate-500 dark:text-slate-400">Python</dt>
-              <dd className="font-mono text-[11px]">{report.python_version} ({report.platform})</dd>
+          <dl className="divide-y divide-light-outline-variant text-[12px] dark:divide-dark-outline-variant">
+            <div className="flex items-center justify-between py-2">
+              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">Python</dt>
+              <dd className="font-mono text-[11px] tabular-nums">
+                {report.python_version} ({report.platform})
+              </dd>
             </div>
-            <div className="flex justify-between py-1.5">
-              <dt className="text-slate-500 dark:text-slate-400">yt-dlp</dt>
-              <dd className="font-mono text-[11px]">{report.ytdlp_version || 'Not found'}</dd>
+            <div className="flex items-center justify-between py-2">
+              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">yt-dlp</dt>
+              <dd className="font-mono text-[11px] tabular-nums">
+                {report.ytdlp_version || 'Not found'}
+              </dd>
             </div>
-            <div className="flex justify-between py-1.5">
-              <dt className="text-slate-500 dark:text-slate-400">FFmpeg / FFprobe</dt>
-              <dd className="flex items-center gap-1 text-[11px]">
+            <div className="flex items-center justify-between py-2">
+              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                FFmpeg / FFprobe
+              </dt>
+              <dd className="font-mono text-[11px]">
                 {report.ffmpeg_available ? (
-                  <span className="text-emerald-600 dark:text-emerald-400 font-medium">Installed</span>
+                  <span className="font-medium text-light-success dark:text-dark-success">
+                    Installed
+                  </span>
                 ) : (
-                  <span className="text-amber-600 dark:text-amber-400 font-medium inline-flex items-center gap-1">
-                    <AlertTriangle className="h-3 w-3" /> Missing (needed for MP4 merge &amp; MP3/M4A)
+                  <span className="inline-flex items-center gap-1 font-medium text-light-warning dark:text-dark-warning">
+                    <AlertTriangle className="h-3 w-3" /> Missing
                   </span>
                 )}
               </dd>
             </div>
-            <div className="flex justify-between py-1.5">
-              <dt className="text-slate-500 dark:text-slate-400">JS Runtimes (EJS)</dt>
+            <div className="flex items-center justify-between py-2">
+              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                JS Runtimes (EJS)
+              </dt>
               <dd className="font-mono text-[11px]">
-                {report.js_runtimes.length > 0 ? report.js_runtimes.join(', ') : 'None found (install Deno or Node)'}
+                {report.js_runtimes.length > 0
+                  ? report.js_runtimes.join(', ')
+                  : 'None (install Deno/Node)'}
               </dd>
             </div>
-            <div className="flex justify-between py-1.5">
-              <dt className="text-slate-500 dark:text-slate-400">PO-Token Provider</dt>
-              <dd className="text-[11px]">
+            <div className="flex items-center justify-between py-2">
+              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                PO-Token Provider
+              </dt>
+              <dd className="font-mono text-[11px]">
                 {report.po_token_provider.reachable ? (
-                  <span className="text-emerald-600 dark:text-emerald-400">Reachable ({report.po_token_provider.url})</span>
+                  <span className="text-light-success dark:text-dark-success">
+                    Reachable ({report.po_token_provider.url})
+                  </span>
                 ) : (
-                  <span className="text-slate-500">Not running (optional)</span>
+                  <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    Not running (optional)
+                  </span>
                 )}
               </dd>
             </div>
-            <div className="py-1.5">
-              <dt className="text-slate-500 dark:text-slate-400">Default Folder</dt>
-              <dd className="mt-0.5 truncate font-mono text-[10px] text-slate-600 dark:text-slate-300" title={report.default_download_dir}>
+            <div className="pt-2">
+              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Default Folder
+              </dt>
+              <dd
+                className="mt-0.5 truncate font-mono text-[11px] text-light-on-surface dark:text-dark-on-surface"
+                title={report.default_download_dir}
+              >
                 {report.default_download_dir}
               </dd>
             </div>
@@ -171,4 +205,3 @@ export function DoctorPanel({
     </div>
   );
 }
-
