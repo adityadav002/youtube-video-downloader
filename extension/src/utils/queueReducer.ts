@@ -36,7 +36,25 @@ export function queueReducer(state: QueueState, action: QueueAction): QueueState
     }
 
     case 'SYNC_HOST_JOBS': {
-      let nextState = state;
+      const hostIds = new Set(action.jobs.map((j) => j.job_id));
+      let nextState: QueueState = state;
+
+      // Mark any stale active jobs in session storage that no longer exist on the host as interrupted
+      for (const localJob of state.jobs) {
+        if (!hostIds.has(localJob.job_id)) {
+          nextState = queueReducer(nextState, {
+            type: 'UPSERT_JOB',
+            job: {
+              ...localJob,
+              status: 'failed',
+              error_code: 'INTERRUPTED',
+              error_message: 'Download interrupted by host restart or disconnect.',
+              updated_at: Date.now() / 1000,
+            },
+          });
+        }
+      }
+
       for (const job of action.jobs) {
         nextState = queueReducer(nextState, { type: 'UPSERT_JOB', job });
       }
@@ -61,4 +79,3 @@ export function queueReducer(state: QueueState, action: QueueAction): QueueState
       return state;
   }
 }
-

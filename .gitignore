@@ -15,10 +15,16 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Generated installer artifacts (machine-specific paths)
+# Generated installer & PyInstaller artifacts
 host/com.localgrab.host.json
 host/localgrab-host.bat
 host/localgrab-host.sh
+host/com.vidora.host.json
+host/vidora-host.bat
+host/vidora-host.sh
+host/vidora-host.exe
+host/build/
+host/dist/
 
 # Environment & secrets
 .env

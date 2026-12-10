@@ -1,26 +1,36 @@
-"""yt-dlp download manager: queue, concurrency, progress throttling, cancellation, FFmpeg merge."""
+"""yt-dlp download manager: TTL info cache, client/cookie fallback, queue, concurrency, temp dirs."""
 
 from __future__ import annotations
 
 import logging
 import os
 import shutil
+import tempfile
 import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from yt_dlp import YoutubeDL
 
-from .constants import PROGRESS_INTERVAL_SEC
+from .constants import ACCOUNT_COOKIE_FILE, INFO_CACHE_TTL_SEC, PROGRESS_INTERVAL_SEC
 from .doctor import detect_js_runtimes, detect_po_token_provider
 from .errors import DownloadCancelled, LocalGrabError, classify_ytdlp_error
-from .security import resolve_download_dir, resolve_safe_path, sanitize_filename_template
+from .security import (
+    resolve_download_dir,
+    resolve_safe_path,
+    sanitize_filename_template,
+    validate_youtube_url,
+)
 
-logger = logging.getLogger("localgrab.downloader")
+logger = logging.getLogger("vidora.downloader")
+
+
+def _http_retry_sleep(n: int = 0, **_kwargs: Any) -> float:
+    return float(min(8, 2 ** n))
 
 
 class _YtdlpLogger:
@@ -92,20 +102,25 @@ class DownloadJob:
 
 
 class DownloadManager:
-    """Manages single-video metadata inspection and concurrent yt-dlp downloads."""
+    """Manages cached metadata inspection and concurrent yt-dlp downloads."""
 
     def __init__(
         self,
         emit_event: Optional[Callable[[str, Dict[str, Any]], None]] = None,
         max_workers: int = 4,
+        info_cache_ttl: float = INFO_CACHE_TTL_SEC,
+        cookie_file_path: Path = ACCOUNT_COOKIE_FILE,
     ) -> None:
         self._emit_event = emit_event or (lambda _name, _data: None)
-        self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="localgrab-dl")
+        self._executor = ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="vidora-dl")
         self._lock = threading.Lock()
         self._jobs: Dict[str, DownloadJob] = {}
         self._concurrency_limit = 2
         self._active_count = 0
         self._slot_cond = threading.Condition(self._lock)
+        self._info_cache: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+        self._info_cache_ttl = info_cache_ttl
+        self._cookie_file_path = cookie_file_path
 
     def shutdown(self) -> None:
         with self._lock:
@@ -114,12 +129,40 @@ class DownloadManager:
                     job.cancel_event.set()
         self._executor.shutdown(wait=False, cancel_futures=True)
 
-    def _base_ydl_opts(self, cookies_from_browser: Optional[str] = None) -> Dict[str, Any]:
+    def _get_cached_raw_info(self, video_id: str) -> Optional[Dict[str, Any]]:
+        now = time.monotonic()
+        with self._lock:
+            entry = self._info_cache.get(video_id)
+            if not entry:
+                return None
+            expires_at, info = entry
+            if now >= expires_at:
+                del self._info_cache[video_id]
+                return None
+            return info
+
+    def _set_cached_raw_info(self, video_id: str, info: Dict[str, Any]) -> None:
+        with self._lock:
+            self._info_cache[video_id] = (time.monotonic() + self._info_cache_ttl, info)
+
+    def _base_ydl_opts(
+        self,
+        cookies_from_browser: Optional[str] = None,
+        cookiefile: Optional[str] = None,
+        player_clients: Optional[List[str]] = None,
+        include_po_token: bool = False,
+    ) -> Dict[str, Any]:
         opts: Dict[str, Any] = {
             "quiet": True,
             "no_warnings": True,
             "noprogress": True,
             "noplaylist": True,
+            "color": "no_color",
+            "sleep_interval_requests": 0.75,
+            "retries": 3,
+            "fragment_retries": 3,
+            "extractor_retries": 2,
+            "retry_sleep_functions": {"http": _http_retry_sleep},
             "logger": _YtdlpLogger(),
         }
 
@@ -127,29 +170,121 @@ class DownloadManager:
         if runtimes:
             opts["js_runtimes"] = {rt: {} for rt in runtimes}
 
-        po_info = detect_po_token_provider()
-        if po_info.get("reachable"):
-            opts.setdefault("extractor_args", {})
-            opts["extractor_args"]["youtubepot-bgutilhttp"] = {
-                "base_url": [po_info["url"]]
-            }
+        if include_po_token:
+            po_info = detect_po_token_provider()
+            if po_info.get("reachable"):
+                opts.setdefault("extractor_args", {})
+                opts["extractor_args"]["youtubepot-bgutilhttp"] = {
+                    "base_url": [po_info["url"]]
+                }
 
-        if cookies_from_browser:
+        if player_clients:
+            opts.setdefault("extractor_args", {})
+            opts["extractor_args"].setdefault("youtube", {})
+            opts["extractor_args"]["youtube"]["player_client"] = player_clients
+
+        if cookiefile:
+            opts["cookiefile"] = cookiefile
+        elif cookies_from_browser:
             opts["cookiesfrombrowser"] = (cookies_from_browser,)
 
         return opts
 
-    def get_info(self, url: str, cookies_from_browser: Optional[str] = None) -> Dict[str, Any]:
-        opts = self._base_ydl_opts(cookies_from_browser)
+    def _prepare_temp_cookie_copy(self) -> Optional[str]:
+        """Copy stored account cookies to a temp file because yt-dlp rewrites cookiefile on exit."""
+        if not self._cookie_file_path.exists():
+            return None
+        fd, tmp_path = tempfile.mkstemp(prefix="vidora_ck_", suffix=".txt")
+        os.close(fd)
+        shutil.copy2(self._cookie_file_path, tmp_path)
         try:
+            os.chmod(tmp_path, 0o600)
+        except OSError:
+            pass
+        return tmp_path
+
+    def _run_ydl_with_strategy(
+        self,
+        url: str,
+        *,
+        download: bool,
+        extra_opts: Optional[Dict[str, Any]] = None,
+        cookies_from_browser: Optional[str] = None,
+        use_account_cookies: bool = False,
+        on_prepared: Optional[Callable[[YoutubeDL, Dict[str, Any]], None]] = None,
+    ) -> Tuple[Dict[str, Any], Optional[str]]:
+        """
+        Execute yt-dlp extract_info using default clients first.
+        - On COOKIE_READ_ERROR: retry once without cookies and report which path succeeded.
+        - On BOT_CHECK: retry once with mweb client (+ PO token if reachable).
+        """
+        notice: Optional[str] = None
+        temp_cookie_paths: List[str] = []
+
+        def run_attempt(
+            browser_ck: Optional[str],
+            acct_ck: bool,
+            clients: Optional[List[str]],
+            po_token: bool,
+        ) -> Dict[str, Any]:
+            ck_file: Optional[str] = None
+            if acct_ck:
+                ck_file = self._prepare_temp_cookie_copy()
+                if ck_file:
+                    temp_cookie_paths.append(ck_file)
+
+            opts = self._base_ydl_opts(
+                cookies_from_browser=browser_ck,
+                cookiefile=ck_file,
+                player_clients=clients,
+                include_po_token=po_token,
+            )
+            if extra_opts:
+                opts.update(extra_opts)
+
             with YoutubeDL(opts) as ydl:
-                info = ydl.extract_info(url, download=False)
-        except Exception as exc:
-            raise classify_ytdlp_error(exc) from exc
+                info = ydl.extract_info(url, download=download)
+                if on_prepared is not None and info is not None:
+                    on_prepared(ydl, info)
+                return info
 
-        if not info:
-            raise LocalGrabError("VIDEO_UNAVAILABLE", "Could not extract video information.")
+        try:
+            try:
+                info = run_attempt(cookies_from_browser, use_account_cookies, None, False)
+                return info, notice
+            except Exception as exc:
+                err = classify_ytdlp_error(exc)
 
+                if err.code == "COOKIE_READ_ERROR" and (cookies_from_browser or use_account_cookies):
+                    logger.warning("Cookie read failed (%s); retrying without cookies.", err.code)
+                    notice = "Browser cookies could not be read; completed without cookies."
+                    try:
+                        info = run_attempt(None, False, None, False)
+                        return info, notice
+                    except Exception as retry_exc:
+                        err = classify_ytdlp_error(retry_exc)
+                        if err.code != "BOT_CHECK":
+                            raise err from retry_exc
+
+                if err.code == "BOT_CHECK":
+                    logger.info("Bot check encountered; retrying once with mweb client.")
+                    try:
+                        info = run_attempt(None, False, ["mweb"], True)
+                        notice = "Retried using mweb client after YouTube bot verification."
+                        return info, notice
+                    except Exception as mweb_exc:
+                        raise classify_ytdlp_error(mweb_exc) from mweb_exc
+
+                raise err from exc
+        finally:
+            for p in temp_cookie_paths:
+                try:
+                    Path(p).unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    @staticmethod
+    def _format_video_info(info: Dict[str, Any], cached: bool = False, notice: Optional[str] = None) -> Dict[str, Any]:
         is_live = bool(info.get("is_live"))
         formats = info.get("formats") or []
         heights = sorted(
@@ -160,9 +295,7 @@ class DownloadManager:
             },
             reverse=True,
         )
-
-        # Keep response compact (< 1 MB)
-        return {
+        result: Dict[str, Any] = {
             "video_id": info.get("id"),
             "canonical_url": f"https://www.youtube.com/watch?v={info.get('id')}",
             "title": info.get("title") or "Untitled Video",
@@ -173,10 +306,46 @@ class DownloadManager:
             "is_live": is_live,
             "license": info.get("license"),
             "resolutions": [h for h in heights if h in (2160, 1440, 1080, 720, 480, 360)][:8],
+            "cached": cached,
         }
+        if notice:
+            result["notice"] = notice
+        return result
 
-    def list_formats(self, url: str, cookies_from_browser: Optional[str] = None) -> Dict[str, Any]:
-        info = self.get_info(url, cookies_from_browser=cookies_from_browser)
+    def get_info(
+        self,
+        url: str,
+        cookies_from_browser: Optional[str] = None,
+        use_account_cookies: bool = False,
+    ) -> Dict[str, Any]:
+        video_id, canonical_url = validate_youtube_url(url)
+        cached = self._get_cached_raw_info(video_id)
+        if cached is not None:
+            return self._format_video_info(cached, cached=True)
+
+        info, notice = self._run_ydl_with_strategy(
+            canonical_url,
+            download=False,
+            cookies_from_browser=cookies_from_browser,
+            use_account_cookies=use_account_cookies,
+        )
+        if not info:
+            raise LocalGrabError("VIDEO_UNAVAILABLE", "Could not extract video information.")
+
+        self._set_cached_raw_info(video_id, info)
+        return self._format_video_info(info, cached=False, notice=notice)
+
+    def list_formats(
+        self,
+        url: str,
+        cookies_from_browser: Optional[str] = None,
+        use_account_cookies: bool = False,
+    ) -> Dict[str, Any]:
+        info = self.get_info(
+            url,
+            cookies_from_browser=cookies_from_browser,
+            use_account_cookies=use_account_cookies,
+        )
         ffmpeg_ok = shutil.which("ffmpeg") is not None
         presets = [
             {
@@ -211,7 +380,10 @@ class DownloadManager:
     def start_download(self, params: Dict[str, Any]) -> Dict[str, Any]:
         job_id = params.get("job_id") or str(uuid.uuid4())
         download_dir = resolve_download_dir(params.get("download_dir"))
-        self._concurrency_limit = int(params.get("concurrency", 2))
+
+        with self._slot_cond:
+            self._concurrency_limit = int(params.get("concurrency", 2))
+            self._slot_cond.notify_all()
 
         job = DownloadJob(
             job_id=job_id,
@@ -281,7 +453,7 @@ class DownloadManager:
             self._emit_event("download_cancelled", snap)
             return
 
-        temp_prefix = f".localgrab_{job.job_id}_"
+        job_temp_dir = Path(tempfile.mkdtemp(prefix=f"vidora_{job.job_id}_"))
         try:
             ffmpeg_ok = shutil.which("ffmpeg") is not None
             preset = params["format_preset"]
@@ -289,66 +461,82 @@ class DownloadManager:
             if preset in ("audio_m4a", "audio_mp3") and not ffmpeg_ok:
                 raise LocalGrabError(
                     "FFMPEG_MISSING",
-                    "FFmpeg is required for audio extraction (M4A/MP3). Install FFmpeg and check Setup/Doctor.",
+                    "FFmpeg is required for audio extraction (M4A/MP3). Install FFmpeg and check Doctor.",
                 )
+
+            # Reuse cached extract_info result when available (avoids redundant extract_info call)
+            cached_info = self._get_cached_raw_info(job.video_id)
+            if cached_info is not None:
+                if cached_info.get("is_live"):
+                    raise LocalGrabError("LIVE_STREAM_UNSUPPORTED", "Live streams cannot be downloaded.")
+                with self._lock:
+                    job.title = cached_info.get("title") or job.title
 
             with self._lock:
                 job.status = "downloading"
                 job.updated_at = time.time()
                 self._emit_event("download_progress", job.to_dict())
 
-            opts = self._base_ydl_opts(params.get("cookies_from_browser"))
-            opts.update({
+            template = sanitize_filename_template(params.get("filename_template"))
+            extra_opts: Dict[str, Any] = {
                 "continuedl": True,
                 "nopart": False,
                 "windowsfilenames": True,
                 "restrictfilenames": False,
-            })
+                "paths": {
+                    "home": str(job.download_dir),
+                    "temp": str(job_temp_dir),
+                },
+                "outtmpl": f"{template}.%(ext)s",
+            }
 
             if params.get("rate_limit"):
-                opts["ratelimit"] = params["rate_limit"]
-
-            template = sanitize_filename_template(params.get("filename_template"))
-            # Use paths={"home": ..., "temp": ...} when supported and safe outtmpl
-            opts["outtmpl"] = str(job.download_dir / f"{template}.%(ext)s")
+                extra_opts["ratelimit"] = params["rate_limit"]
 
             if preset == "best_mp4":
                 if ffmpeg_ok:
-                    opts["format"] = "bestvideo+bestaudio/best"
-                    opts["merge_output_format"] = "mp4"
+                    extra_opts["format"] = "bestvideo+bestaudio/best"
+                    extra_opts["merge_output_format"] = "mp4"
                 else:
-                    opts["format"] = "best[ext=mp4]/best"
+                    extra_opts["format"] = "best[ext=mp4]/best"
                     job.warning = "FFmpeg not found; downloaded single progressive stream instead of merging best video+audio."
             elif preset == "video_resolution":
                 h = int(params["resolution"])
                 if ffmpeg_ok:
-                    opts["format"] = f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/best"
-                    opts["merge_output_format"] = "mp4"
+                    extra_opts["format"] = f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/best"
+                    extra_opts["merge_output_format"] = "mp4"
                 else:
-                    opts["format"] = f"best[height<={h}][ext=mp4]/best[height<={h}]/best"
+                    extra_opts["format"] = f"best[height<={h}][ext=mp4]/best[height<={h}]/best"
                     job.warning = "FFmpeg not found; downloaded single progressive stream."
             elif preset == "audio_m4a":
-                opts["format"] = "bestaudio/best"
-                opts["postprocessors"] = [{
+                extra_opts["format"] = "bestaudio/best"
+                extra_opts["postprocessors"] = [{
                     "key": "FFmpegExtractAudio",
                     "preferredcodec": "m4a",
                     "preferredquality": "192",
                 }]
             elif preset == "audio_mp3":
-                opts["format"] = "bestaudio/best"
-                opts["postprocessors"] = [{
+                extra_opts["format"] = "bestaudio/best"
+                extra_opts["postprocessors"] = [{
                     "key": "FFmpegExtractAudio",
                     "preferredcodec": "mp3",
                     "preferredquality": "192",
                 }]
 
             if params.get("download_subtitles"):
-                opts["writesubtitles"] = True
-                opts["writeautomaticsub"] = True
-                opts["subtitleslangs"] = [params.get("subtitle_lang", "en")]
+                extra_opts["writesubtitles"] = True
+                extra_opts["writeautomaticsub"] = True
+                extra_opts["subtitleslangs"] = [params.get("subtitle_lang", "en")]
 
             if params.get("download_thumbnail"):
-                opts["writethumbnail"] = True
+                extra_opts["writethumbnail"] = True
+
+            def refuse_live_filter(info_dict: Dict[str, Any], *, incomplete: bool = False) -> Optional[str]:
+                if info_dict.get("is_live"):
+                    raise LocalGrabError("LIVE_STREAM_UNSUPPORTED", "Live streams cannot be downloaded.")
+                return None
+
+            extra_opts["match_filter"] = refuse_live_filter
 
             last_emit = [0.0]
 
@@ -382,27 +570,36 @@ class DownloadManager:
                         snap = job.to_dict()
                     self._emit_event("download_progress", snap)
 
-            opts["progress_hooks"] = [progress_hook]
+            extra_opts["progress_hooks"] = [progress_hook]
 
-            with YoutubeDL(opts) as ydl:
-                # Inspect first to refuse live streams cleanly before writing media
-                info = ydl.extract_info(job.url, download=False)
-                if not info:
-                    raise LocalGrabError("VIDEO_UNAVAILABLE", "Could not extract video information.")
-                if info.get("is_live"):
+            if job.cancel_event.is_set():
+                raise DownloadCancelled()
+
+            prepared_holder: List[str] = []
+
+            def on_prepared(ydl: YoutubeDL, info_dl: Dict[str, Any]) -> None:
+                if info_dl.get("is_live"):
                     raise LocalGrabError("LIVE_STREAM_UNSUPPORTED", "Live streams cannot be downloaded.")
-
+                self._set_cached_raw_info(job.video_id, info_dl)
                 with self._lock:
-                    job.title = info.get("title") or job.title
+                    job.title = info_dl.get("title") or job.title
+                prepared_holder.append(ydl.prepare_filename(info_dl))
 
-                if job.cancel_event.is_set():
-                    raise DownloadCancelled()
+            info_dl, strategy_notice = self._run_ydl_with_strategy(
+                job.url,
+                download=True,
+                extra_opts=extra_opts,
+                cookies_from_browser=params.get("cookies_from_browser"),
+                use_account_cookies=bool(params.get("use_account_cookies")),
+                on_prepared=on_prepared,
+            )
 
-                info_dl = ydl.extract_info(job.url, download=True)
-                prepared = ydl.prepare_filename(info_dl)
+            if strategy_notice and not job.warning:
+                job.warning = strategy_notice
 
+            prepared = prepared_holder[0] if prepared_holder else ""
             final_path = self._resolve_final_output_path(prepared, preset, job.download_dir)
-            safe_final = resolve_safe_path(job.download_dir, final_path)
+            safe_final = resolve_safe_path(job.download_dir, final_path).resolve()
             size_bytes = safe_final.stat().st_size if safe_final.exists() else None
 
             with self._lock:
@@ -418,7 +615,8 @@ class DownloadManager:
             self._emit_event("download_complete", snap)
 
         except DownloadCancelled:
-            self._cleanup_partial_files(job.download_dir, job.video_id, temp_prefix)
+            shutil.rmtree(job_temp_dir, ignore_errors=True)
+            self._cleanup_partial_files(job.download_dir, job.video_id)
             with self._lock:
                 job.status = "cancelled"
                 job.updated_at = time.time()
@@ -426,6 +624,8 @@ class DownloadManager:
             self._emit_event("download_cancelled", snap)
 
         except Exception as exc:
+            shutil.rmtree(job_temp_dir, ignore_errors=True)
+            self._cleanup_partial_files(job.download_dir, job.video_id)
             err = classify_ytdlp_error(exc)
             logger.exception("Download job %s failed: %s", job.job_id, err.message)
             with self._lock:
@@ -437,11 +637,16 @@ class DownloadManager:
             self._emit_event("download_error", snap)
 
         finally:
+            shutil.rmtree(job_temp_dir, ignore_errors=True)
             self._release_slot()
 
     @staticmethod
     def _resolve_final_output_path(prepared: str, preset: str, download_dir: Path) -> Path:
+        if not prepared:
+            return download_dir
         candidate = Path(prepared)
+        if not candidate.is_absolute():
+            candidate = download_dir / candidate
         if candidate.exists():
             return candidate
         stem = candidate.with_suffix("")
@@ -456,13 +661,12 @@ class DownloadManager:
         return candidate
 
     @staticmethod
-    def _cleanup_partial_files(download_dir: Path, video_id: str, temp_prefix: str) -> None:
+    def _cleanup_partial_files(download_dir: Path, video_id: str) -> None:
         try:
             for item in os.listdir(download_dir):
-                if (video_id in item and item.endswith(".part")) or item.startswith(temp_prefix):
+                if video_id in item and item.endswith(".part"):
                     target = download_dir / item
                     if target.is_file():
                         target.unlink(missing_ok=True)
         except Exception as exc:
             logger.warning("Cleanup warning: %s", exc)
-

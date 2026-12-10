@@ -1,0 +1,10 @@
+{
+  "name": "com.vidora.host",
+  "description": "Vidora local YouTube downloader native messaging host (yt-dlp + FFmpeg)",
+  "path": "__HOST_PATH__",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://__EXTENSION_ID__/"
+  ]
+}
+

@@ -75,9 +75,11 @@ LocalGrab is a **100% local, zero-server** personal tool:
 - However, if the native host crashes, exits, or the browser restarts, `onDisconnect` fires and module-scope state is lost upon worker termination.
 - **Design rule:** The service worker treats `chrome.storage.local` (settings, history, first-run notice acceptance) and `chrome.storage.session` (active tab video IDs, transient queue snapshot) as the source of truth, and reconnects the native port with exponential backoff (`1s -> 2s -> 4s -> ... -> 30s`) on `onDisconnect`.
 
-### 2.6 Other Chrome APIs (`chrome.downloads`, `sidePanel`)
-- `chrome.downloads` is **not used**: the native host writes directly to the user's configured local folder, avoiding extra permissions and avoiding pushing multi-hundred-MB files over the 1 MB native messaging limit.
-- `sidePanel` is **not used** in MVP to keep UI focused and permissions minimal (`nativeMessaging`, `storage`, `activeTab`, host permission `*://*.youtube.com/*`).
+### 2.6 Permissions & Other Chrome APIs (`cookies`, `host_permissions`, `chrome.downloads`, `sidePanel`)
+- **`cookies` permission:** Used **only** when the user explicitly triggers **Settings -> Connect Account (Optional)** to sign into YouTube inside a single isolated incognito window, navigate to `https://www.youtube.com/robots.txt`, read cookies from that incognito `cookieStoreId` only, close the window, and store them in an owner-only `~/.vidora/cookies.txt` file on the local host. It is never used on the user's normal browsing profile.
+- **`host_permissions` (`https://*.youtube.com/*`, `https://youtu.be/*`):** Scoped strictly to YouTube domains so the content script can detect single-video/Shorts URLs (including SPA navigation) and the optional incognito flow can read `youtube.com` cookies after sign-in.
+- **`chrome.downloads` is not used:** The native host writes directly to the user's configured local folder, avoiding extra permissions and avoiding pushing multi-hundred-MB files over the 1 MB native messaging limit.
+- **`sidePanel` is not used:** Keeps the UI focused inside the popup.
 
 ---
 

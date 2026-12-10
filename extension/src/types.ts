@@ -1,5 +1,5 @@
 export const PROTOCOL_VERSION = 1;
-export const NATIVE_HOST_NAME = 'com.localgrab.host';
+export const NATIVE_HOST_NAME = 'com.vidora.host';
 export const PINNED_EXTENSION_ID = 'bcdcjdlfghpoklnkhimikdijbpbokleo';
 
 export type FormatPreset = 'best_mp4' | 'video_resolution' | 'audio_m4a' | 'audio_mp3';
@@ -23,6 +23,8 @@ export interface VideoInfo {
   is_live: boolean;
   license?: string | null;
   resolutions: number[];
+  cached?: boolean;
+  notice?: string;
 }
 
 export interface DownloadJob {
@@ -48,21 +50,37 @@ export interface DownloadJob {
   updated_at: number;
 }
 
+export interface JsRuntimeDetail {
+  name: string;
+  path: string | null;
+  version: string | null;
+}
+
+export interface DoctorFix {
+  item: string;
+  status: string;
+  fix: string;
+}
+
 export interface DoctorReport {
   python_version: string;
   platform: string;
   ytdlp_version: string | null;
   ytdlp_ejs_installed: boolean;
+  ytdlp_ejs_version?: string | null;
   ffmpeg_available: boolean;
   ffmpeg_path: string | null;
   ffprobe_available: boolean;
   js_runtimes: string[];
+  js_runtime_details?: JsRuntimeDetail[];
   po_token_provider: {
     configured: boolean;
     reachable: boolean;
     url: string;
   };
+  account_connected?: boolean;
   default_download_dir: string;
+  fixes?: DoctorFix[];
 }
 
 export interface UserSettings {
@@ -72,7 +90,7 @@ export interface UserSettings {
   rateLimit: string;
   defaultPreset: FormatPreset;
   defaultResolution: number;
-  cookiesFromBrowser: '' | 'chrome' | 'chromium' | 'edge' | 'firefox';
+  useAccountCookies: boolean;
   theme: 'system' | 'light' | 'dark';
   acceptedTermsNotice: boolean;
 }
@@ -84,7 +102,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   rateLimit: '',
   defaultPreset: 'best_mp4',
   defaultResolution: 1080,
-  cookiesFromBrowser: '',
+  useAccountCookies: false,
   theme: 'system',
   acceptedTermsNotice: false,
 };
@@ -100,6 +118,8 @@ export interface NativeStateSnapshot {
     url: string | null;
     isShorts: boolean;
   };
+  accountConnected: boolean;
+  incognitoLoginPending: boolean;
 }
 
 export type HostRequestType =
@@ -111,7 +131,10 @@ export type HostRequestType =
   | 'get_status'
   | 'update_ytdlp'
   | 'open_folder'
-  | 'doctor';
+  | 'doctor'
+  | 'save_account_cookies'
+  | 'disconnect_account'
+  | 'account_status';
 
 export interface HostMessage {
   version: number;
@@ -125,4 +148,3 @@ export interface HostMessage {
     message: string;
   };
 }
-

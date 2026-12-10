@@ -1,57 +1,59 @@
-# LocalGrab
+# Vidora
 
-Personal-use Chrome Manifest V3 extension + local Python Native Messaging helper for downloading YouTube videos using `yt-dlp` and `FFmpeg`.
+Personal-use Chrome Manifest V3 extension + local Python Native Messaging helper (`com.vidora.host`) for downloading YouTube videos using `yt-dlp` and `FFmpeg`.
 
 - **100% Local:** No HTTP server, no database, no cloud backend, no analytics.
-- **Zero Store Submission:** Designed exclusively to be loaded unpacked via `chrome://extensions`.
+- **Unpacked Distribution Only:** Google's Chrome Web Store policy prohibits YouTube video downloaders, so Vidora is distributed via GitHub Releases / source and loaded via **Developer mode -> Load unpacked** in `chrome://extensions`.
 
 ---
 
-## Prerequisites
+## Setup in 3 Steps
 
-1. **Python 3.12+**
-2. **FFmpeg** on `PATH` (required for merging 1080p+/4K MP4 video+audio and extracting M4A/MP3 audio)
-3. **A JavaScript runtime** on `PATH` (`deno` recommended, or `node` / `qjs` / `bun`) — required by modern `yt-dlp` for YouTube challenge solving
-4. **Google Chrome** or **Chromium**
+### Step 1: Install Prerequisites
+1. **FFmpeg** on `PATH` (for 1080p+/4K MP4 merging and M4A/MP3 audio):
+   - Windows: `winget install Gyan.FFmpeg`
+   - macOS: `brew install ffmpeg`
+   - Linux: `sudo apt install ffmpeg`
+2. **A JavaScript runtime** on `PATH` (`deno` recommended, or `node` / `qjs` / `bun`) for `yt-dlp` YouTube challenge solving:
+   - Windows: `winget install DenoLand.Deno`
+   - macOS: `brew install deno`
+3. *(Source install only)* **Python 3.12+** and **Node.js 20+**. (If using pre-built release binaries from GitHub Releases, Python is not required.)
+
+### Step 2: Load the Extension Unpacked in Chrome
+- **From source:**
+  ```bash
+  cd extension
+  npm install
+  npm run build
+  ```
+  *(Or download and unzip `vidora-extension.zip` from GitHub Releases.)*
+- Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `extension/.output/chrome-mv3` (or the unzipped folder).
+- The Extension ID is pinned to `bcdcjdlfghpoklnkhimikdijbpbokleo` via `manifest.json` `"key"`.
+
+### Step 3: Register the Native Messaging Host
+- **Windows:** Double-click `installer\install.cmd` (or run `.\installer\install.cmd` in PowerShell — it runs `install.ps1` with `-ExecutionPolicy Bypass`).
+- **macOS / Linux:**
+  ```bash
+  chmod +x installer/install.sh installer/uninstall.sh
+  ./installer/install.sh
+  ```
+- Reload Vidora in `chrome://extensions` and open the **Doctor** tab to verify all checks pass.
+
+*(To uninstall the native host: run `.\installer\uninstall.ps1` on Windows or `./installer/uninstall.sh` on macOS/Linux.)*
 
 ---
 
-## Installation
+## Why Downloads Can Fail
 
-### 1. Build the Extension
-```bash
-cd extension
-npm install
-npm run build
-```
-
-### 2. Load Unpacked in Chrome / Chromium
-1. Open `chrome://extensions` and enable **Developer mode**.
-2. Click **Load unpacked** and select `localgrab/extension/.output/chrome-mv3`.
-3. Because `manifest.json` includes a pinned `"key"`, your Extension ID is fixed to `bcdcjdlfghpoklnkhimikdijbpbokleo`.
-
-### 3. Install the Native Messaging Host
-
-**Windows (PowerShell):**
-```powershell
-.\installer\install.ps1
-```
-*(Registers `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.localgrab.host` and `Chromium`, creates `host/.venv`, and generates `host/localgrab-host.bat`.)*
-
-**macOS / Linux:**
-```bash
-chmod +x installer/install.sh installer/uninstall.sh
-./installer/install.sh
-```
-*(Installs `com.localgrab.host.json` to Chrome/Chromium's per-user `NativeMessagingHosts` directory and creates `host/.venv`.)*
-
-### Uninstall
-- Windows: `.\installer\uninstall.ps1`
-- macOS / Linux: `./installer/uninstall.sh`
+- **YouTube Rate Limits / Bot Verification:** Sending many rapid requests from one IP can trigger YouTube's bot check. Vidora caches video metadata, spaces requests, retries with exponential backoff, and falls back to the `mweb` client. If it still triggers, wait a few minutes or optionally run a local `bgutil-ytdlp-pot-provider` on `127.0.0.1:4416` (auto-detected in **Doctor**).
+- **Missing JS Runtime (`deno` / `node`):** Modern `yt-dlp` requires an external JS runtime alongside `yt-dlp-ejs` to solve YouTube player challenges. Open **Doctor** to see detected runtimes, versions, and exact install commands.
+- **Missing FFmpeg:** Without FFmpeg, 1080p+/4K video+audio merging and M4A/MP3 audio extraction will fail or fall back to progressive 360p/720p streams.
+- **Optional Account Cookies (Age-Restricted / Members-Only):** Cookies are **off by default**. If needed, use **Settings -> Connect Account (Optional)** (incognito sign-in or manual `cookies.txt` import). Using an account can lead to YouTube rate-limits or account restrictions—use a secondary account.
 
 ---
 
 ## Running Tests
+
 - **Python host (`pytest`):**
   ```bash
   cd host
@@ -67,28 +69,6 @@ chmod +x installer/install.sh installer/uninstall.sh
 
 ---
 
-## Troubleshooting
-
-- **"Native helper is not connected":**
-  Run `installer/install.ps1` (Windows) or `installer/install.sh` (macOS/Linux), then reload the extension in `chrome://extensions` and click **Reconnect** in the **Doctor** tab.
-- **403 / Bot Check / Player Response errors:**
-  1. Open the **Doctor** tab and click **Update yt-dlp**.
-  2. Ensure a JS runtime (`deno` or `node`) is listed under **JS Runtimes (EJS)**.
-  3. Optionally enable a local PO-token provider (`bgutil-ytdlp-pot-provider` on `127.0.0.1:4416`) or opt into browser cookies in **Settings** (disabled by default).
-- **Audio extraction fails or video is capped at 360p/720p:**
-  Check **Doctor** to verify `FFmpeg` is installed and on your system `PATH`.
-
----
-
-## Known Limits
-
-- **YouTube Changes:** YouTube frequently updates its player scripts and bot-detection mechanisms, which can temporarily break `yt-dlp`. Use the **Update yt-dlp** button in the **Doctor** tab to pull the latest `yt-dlp` release.
-- **Scope:** Single videos and Shorts only. Playlists, channels, and live streams are out of scope.
-- **No DRM / Paywalls:** Encrypted, DRM-protected, private, or members-only streams are not supported.
-
----
-
 ## Legal & Terms of Service Notice
 
-YouTube's Terms of Service restrict downloading videos without authorization. **LocalGrab** is intended strictly for personal use on videos that you own, have explicit permission to download, or that are licensed for reuse (such as Creative Commons).
-
+YouTube's Terms of Service restrict downloading videos without authorization. **Vidora** is intended strictly for personal use on videos that you own, have explicit permission to download, or that are licensed for reuse (such as Creative Commons). Vidora does not bypass DRM, paywalls, or private/members-only restrictions without an authorized account.

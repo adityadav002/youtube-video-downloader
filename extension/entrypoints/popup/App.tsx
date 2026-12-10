@@ -16,6 +16,10 @@ import {
   Sun,
   Moon,
   Monitor,
+  Search,
+  LogIn,
+  LogOut,
+  Upload,
 } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
@@ -33,7 +37,7 @@ import { DoctorPanel } from '../../src/components/DoctorPanel';
 
 type TabId = 'download' | 'queue' | 'settings' | 'doctor';
 
-const SETTINGS_KEY = 'localgrab_settings';
+const SETTINGS_KEY = 'vidora_settings';
 
 async function sendBgMessage<T = any>(message: Record<string, unknown>): Promise<T> {
   const res = (await browser.runtime.sendMessage(message)) as
@@ -57,6 +61,8 @@ export default function App() {
     jobs: [],
     history: [],
     currentTabVideo: { videoId: null, url: null, isShorts: false },
+    accountConnected: false,
+    incognitoLoginPending: false,
   });
 
   // Download tab state
@@ -71,6 +77,8 @@ export default function App() {
   const [thumbnail, setThumbnail] = useState(false);
   const [startingDownload, setStartingDownload] = useState(false);
   const [actionMsg, setActionMsg] = useState<{ type: 'error' | 'ok'; text: string } | null>(null);
+  const [urlEditedByUser, setUrlEditedByUser] = useState(false);
+  const [accountBusy, setAccountBusy] = useState(false);
 
   // Doctor state
   const [doctorReport, setDoctorReport] = useState<DoctorReport | null>(null);
@@ -119,43 +127,67 @@ export default function App() {
 
   const extracted = useMemo(() => extractYouTubeVideo(urlInput), [urlInput]);
 
-  // Fetch video info when URL changes to a valid video and host is connected
+  const fetchVideoInfo = async (canonicalUrl: string) => {
+    if (!state.connected) return;
+    setInfoLoading(true);
+    setInfoError(null);
+    try {
+      const info = await sendBgMessage<VideoInfo>({
+        type: 'HOST_REQUEST',
+        cmdType: 'get_info',
+        payload: {
+          url: canonicalUrl,
+          use_account_cookies: Boolean(settings.useAccountCookies && state.accountConnected),
+        },
+      });
+      setVideoInfo(info);
+    } catch (err) {
+      setVideoInfo(null);
+      setInfoError(err instanceof Error ? err.message : 'Failed to inspect video.');
+    } finally {
+      setInfoLoading(false);
+    }
+  };
+
+  // Reuse cached VideoInfo on popup open without triggering extract_info automatically
   useEffect(() => {
-    if (!state.connected || !extracted) {
+    if (!extracted) {
       setVideoInfo(null);
       setInfoError(null);
       return;
     }
 
     let cancelled = false;
-    setInfoLoading(true);
-    setInfoError(null);
-
-    void sendBgMessage<VideoInfo>({
-      type: 'HOST_REQUEST',
-      cmdType: 'get_info',
-      payload: {
-        url: extracted.canonicalUrl,
-        cookies_from_browser: settings.cookiesFromBrowser || null,
-      },
+    void sendBgMessage<VideoInfo | null>({
+      type: 'GET_CACHED_INFO',
+      videoId: extracted.videoId,
     })
-      .then((info) => {
-        if (!cancelled) setVideoInfo(info);
-      })
-      .catch((err) => {
-        if (!cancelled) {
+      .then((cached) => {
+        if (cancelled) return;
+        if (cached) {
+          setVideoInfo(cached);
+          setInfoError(null);
+        } else {
           setVideoInfo(null);
-          setInfoError(err instanceof Error ? err.message : 'Failed to inspect video.');
         }
       })
-      .finally(() => {
-        if (!cancelled) setInfoLoading(false);
+      .catch(() => {
+        // Ignore cache lookup failure
       });
 
     return () => {
       cancelled = true;
     };
-  }, [extracted?.canonicalUrl, state.connected, settings.cookiesFromBrowser]);
+  }, [extracted?.videoId]);
+
+  // Debounced fetch only when the user manually edits/pastes a URL
+  useEffect(() => {
+    if (!urlEditedByUser || !state.connected || !extracted) return;
+    const timer = setTimeout(() => {
+      void fetchVideoInfo(extracted.canonicalUrl);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [urlInput, urlEditedByUser, state.connected]);
 
   const loadDoctor = async () => {
     if (!state.connected) return;
@@ -209,7 +241,7 @@ export default function App() {
           filename_template: settings.filenameTemplate,
           rate_limit: settings.rateLimit || null,
           concurrency: settings.concurrency,
-          cookies_from_browser: settings.cookiesFromBrowser || null,
+          use_account_cookies: Boolean(settings.useAccountCookies && state.accountConnected),
         },
       });
       setActionMsg({ type: 'ok', text: 'Download added to queue.' });
@@ -244,13 +276,88 @@ export default function App() {
       await sendBgMessage({
         type: 'HOST_REQUEST',
         cmdType: 'open_folder',
-        payload: { path: filePath, download_dir: downloadDir || settings.downloadDir || null },
+        payload: { path: filePath, download_dir: downloadDir ?? null },
       });
     } catch (err) {
       setActionMsg({
         type: 'error',
         text: err instanceof Error ? err.message : 'Could not open folder.',
       });
+    }
+  };
+
+  const handleStartIncognito = async () => {
+    setAccountBusy(true);
+    setActionMsg(null);
+    try {
+      await sendBgMessage({ type: 'START_INCOGNITO_LOGIN' });
+      setActionMsg({
+        type: 'ok',
+        text: 'Sign in to YouTube in the incognito window, then click "Capture Cookies".',
+      });
+    } catch (err) {
+      setActionMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to start incognito sign-in.',
+      });
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const handleCompleteIncognito = async () => {
+    setAccountBusy(true);
+    setActionMsg(null);
+    try {
+      await sendBgMessage({ type: 'COMPLETE_INCOGNITO_LOGIN' });
+      await saveSettings({ ...settings, useAccountCookies: true });
+      setActionMsg({ type: 'ok', text: 'Account cookies saved securely.' });
+    } catch (err) {
+      setActionMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to capture cookies.',
+      });
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const handleDisconnectAccount = async () => {
+    setAccountBusy(true);
+    setActionMsg(null);
+    try {
+      await sendBgMessage({ type: 'HOST_REQUEST', cmdType: 'disconnect_account', payload: {} });
+      await saveSettings({ ...settings, useAccountCookies: false });
+      setActionMsg({ type: 'ok', text: 'Account disconnected and stored cookies deleted.' });
+    } catch (err) {
+      setActionMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to disconnect account.',
+      });
+    } finally {
+      setAccountBusy(false);
+    }
+  };
+
+  const handleImportCookiesFile = async (file: File) => {
+    setAccountBusy(true);
+    setActionMsg(null);
+    try {
+      const text = await file.text();
+      await sendBgMessage({
+        type: 'HOST_REQUEST',
+        cmdType: 'save_account_cookies',
+        payload: { cookies_txt: text },
+      });
+      await saveSettings({ ...settings, useAccountCookies: true });
+      setActionMsg({ type: 'ok', text: 'Imported cookies.txt securely.' });
+    } catch (err) {
+      setActionMsg({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Failed to import cookies.txt.',
+      });
+    } finally {
+      setAccountBusy(false);
     }
   };
 
@@ -405,10 +512,23 @@ export default function App() {
                   id="yt-url"
                   type="url"
                   value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
+                  onChange={(e) => {
+                    setUrlEditedByUser(true);
+                    setUrlInput(e.target.value);
+                  }}
                   placeholder="https://www.youtube.com/watch?v=..."
-                  className="w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest py-2 pl-8 pr-3 font-mono text-[12px] leading-[16px] text-light-on-surface placeholder:text-light-on-surface-variant/60 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-variant/60"
+                  className="w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest py-2 pl-8 pr-20 font-mono text-[12px] leading-[16px] text-light-on-surface placeholder:text-light-on-surface-variant/60 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest dark:text-dark-on-surface dark:placeholder:text-dark-on-surface-variant/60"
                 />
+                <button
+                  type="button"
+                  disabled={!state.connected || !extracted || infoLoading}
+                  onClick={() => extracted && void fetchVideoInfo(extracted.canonicalUrl)}
+                  title="Inspect video metadata"
+                  className="absolute right-1.5 inline-flex items-center gap-1 rounded-[6px] bg-light-surface-container px-2 py-1 text-[11px] font-medium text-light-on-surface transition hover:bg-light-surface-container-high disabled:opacity-50 dark:bg-dark-surface-container dark:text-dark-on-surface dark:hover:bg-dark-surface-container-high"
+                >
+                  <Search className="h-3 w-3" />
+                  Inspect
+                </button>
               </div>
             </label>
 
@@ -663,13 +783,13 @@ export default function App() {
           <div className="space-y-3 rounded-[12px] border border-light-outline-variant bg-light-surface-container-lowest p-3.5 text-[12px] dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
             <div>
               <label className="block text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">
-                Download Folder <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">(blank = ~/Downloads/LocalGrab)</span>
+                Download Folder <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">(blank = ~/Downloads/Vidora)</span>
               </label>
               <input
                 type="text"
                 value={settings.downloadDir}
                 onChange={(e) => void saveSettings({ ...settings, downloadDir: e.target.value })}
-                placeholder="~/Downloads/LocalGrab"
+                placeholder="~/Downloads/Vidora"
                 className="mt-1 w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 font-mono text-[12px] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container-lowest"
               />
             </div>
@@ -740,29 +860,100 @@ export default function App() {
               </select>
             </div>
 
-            <div className="border-t border-light-outline-variant pt-3 dark:border-dark-outline-variant">
-              <label className="block text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">
-                Browser Cookies (Optional, Off by Default)
-              </label>
-              <select
-                value={settings.cookiesFromBrowser}
-                onChange={(e) =>
-                  void saveSettings({
-                    ...settings,
-                    cookiesFromBrowser: e.target.value as UserSettings['cookiesFromBrowser'],
-                  })
-                }
-                className="mt-1 w-full rounded-[8px] border border-light-outline-variant bg-light-surface-container-lowest px-2.5 py-1.5 text-[13px] focus:border-transparent focus:outline-none focus:ring-2 focus:ring-accent dark:border-dark-outline-variant dark:bg-dark-surface-container"
-              >
-                <option value="">Disabled (Recommended)</option>
-                <option value="chrome">Chrome</option>
-                <option value="chromium">Chromium</option>
-                <option value="edge">Edge</option>
-                <option value="firefox">Firefox</option>
-              </select>
-              <p className="mt-1.5 text-[11px] leading-[15px] text-light-warning dark:text-dark-warning">
-                Risk notice: Reading browser cookies uses your logged-in YouTube session for yt-dlp requests. Excess automated downloads while signed in can trigger account rate-limits or security checks.
+            <div className="space-y-2.5 border-t border-light-outline-variant pt-3 dark:border-dark-outline-variant">
+              <div className="flex items-center justify-between">
+                <span className="text-[12px] font-medium text-light-on-surface dark:text-dark-on-surface">
+                  Connect Account (Optional)
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                    state.accountConnected
+                      ? 'bg-light-success-container text-light-on-success-container dark:bg-dark-success-container dark:text-dark-on-success-container'
+                      : 'bg-light-surface-container text-light-on-surface-variant dark:bg-dark-surface-container dark:text-dark-on-surface-variant'
+                  }`}
+                >
+                  {state.accountConnected ? 'Connected' : 'Not connected'}
+                </span>
+              </div>
+
+              <p className="text-[11px] leading-[15px] text-light-warning dark:text-dark-warning">
+                Only needed for age-restricted or members-only videos. Using an account can trigger YouTube rate-limits or account restrictions—use a secondary account.
               </p>
+
+              {state.accountConnected && (
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[12px]">
+                  <input
+                    type="checkbox"
+                    checked={settings.useAccountCookies}
+                    onChange={(e) =>
+                      void saveSettings({ ...settings, useAccountCookies: e.target.checked })
+                    }
+                    className="h-3.5 w-3.5 rounded-[4px] border-light-outline-variant accent-accent dark:border-dark-outline-variant"
+                  />
+                  <span>Use connected account for downloads</span>
+                </label>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {!state.incognitoLoginPending ? (
+                  <button
+                    type="button"
+                    disabled={accountBusy || !state.connected}
+                    onClick={() => void handleStartIncognito()}
+                    className="inline-flex items-center gap-1.5 rounded-[6px] bg-light-primary px-2.5 py-1.5 text-[11px] font-medium text-light-on-primary transition hover:opacity-90 disabled:opacity-50 dark:bg-dark-primary dark:text-dark-on-primary"
+                  >
+                    <LogIn className="h-3.5 w-3.5" />
+                    Connect Account (Incognito)
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={accountBusy}
+                      onClick={() => void handleCompleteIncognito()}
+                      className="inline-flex items-center gap-1.5 rounded-[6px] bg-light-success px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:opacity-90 disabled:opacity-50 dark:bg-dark-success dark:text-dark-on-surface"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Capture Cookies &amp; Finish
+                    </button>
+                    <button
+                      type="button"
+                      disabled={accountBusy}
+                      onClick={() => void sendBgMessage({ type: 'CANCEL_INCOGNITO_LOGIN' })}
+                      className="rounded-[6px] border border-light-outline-variant px-2.5 py-1.5 text-[11px] font-medium hover:bg-light-surface-container dark:border-dark-outline-variant dark:hover:bg-dark-surface-container"
+                    >
+                      Cancel
+                    </button>
+                  </>
+                )}
+
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1.5 text-[11px] font-medium text-light-on-surface transition hover:border-light-primary dark:border-dark-outline-variant dark:bg-dark-surface-container dark:text-dark-on-surface dark:hover:border-dark-primary">
+                  <Upload className="h-3.5 w-3.5" />
+                  Import cookies.txt
+                  <input
+                    type="file"
+                    accept=".txt"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) void handleImportCookiesFile(file);
+                      e.currentTarget.value = '';
+                    }}
+                  />
+                </label>
+
+                {state.accountConnected && (
+                  <button
+                    type="button"
+                    disabled={accountBusy}
+                    onClick={() => void handleDisconnectAccount()}
+                    className="inline-flex items-center gap-1 rounded-[6px] border border-light-outline-variant px-2.5 py-1.5 text-[11px] font-medium text-light-error transition hover:bg-light-error-container disabled:opacity-50 dark:border-dark-outline-variant dark:text-dark-error dark:hover:bg-dark-error-container"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Disconnect
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}

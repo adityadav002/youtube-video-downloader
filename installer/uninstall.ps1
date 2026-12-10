@@ -6,6 +6,8 @@ $RepoRoot = Split-Path -Parent $ScriptDir
 $HostDir = Join-Path $RepoRoot "host"
 
 $RegistryPaths = @(
+    "HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.vidora.host",
+    "HKCU:\Software\Chromium\NativeMessagingHosts\com.vidora.host",
     "HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.localgrab.host",
     "HKCU:\Software\Chromium\NativeMessagingHosts\com.localgrab.host"
 )
@@ -17,7 +19,7 @@ foreach ($RegPath in $RegistryPaths) {
     }
 }
 
-foreach ($File in @("localgrab-host.bat", "com.localgrab.host.json")) {
+foreach ($File in @("vidora-host.bat", "com.vidora.host.json", "localgrab-host.bat", "com.localgrab.host.json")) {
     $Target = Join-Path $HostDir $File
     if (Test-Path $Target) {
         Remove-Item -Path $Target -Force
@@ -25,5 +27,4 @@ foreach ($File in @("localgrab-host.bat", "com.localgrab.host.json")) {
     }
 }
 
-Write-Host "LocalGrab native host uninstalled." -ForegroundColor Cyan
-
+Write-Host "Vidora native host uninstalled." -ForegroundColor Cyan

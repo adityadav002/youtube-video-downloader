@@ -56,5 +56,17 @@ describe('queueReducer', () => {
     state = queueReducer(state, { type: 'CLEAR_HISTORY' });
     expect(state.history).toHaveLength(0);
   });
+
+  it('marks stale active jobs interrupted on SYNC_HOST_JOBS when missing from host', () => {
+    let state: QueueState = {
+      jobs: [makeJob({ job_id: 'stale-1', status: 'downloading' })],
+      history: [],
+    };
+    state = queueReducer(state, { type: 'SYNC_HOST_JOBS', jobs: [] });
+    expect(state.jobs).toHaveLength(0);
+    expect(state.history).toHaveLength(1);
+    expect(state.history[0].status).toBe('failed');
+    expect(state.history[0].error_code).toBe('INTERRUPTED');
+  });
 });
 

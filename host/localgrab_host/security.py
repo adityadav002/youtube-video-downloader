@@ -141,14 +141,14 @@ def resolve_safe_path(base_dir: Path, target: Path | str) -> Path:
 
 
 def get_default_download_dir() -> Path:
-    """Return the default LocalGrab download directory (~/Downloads/LocalGrab)."""
-    return (Path.home() / "Downloads" / "LocalGrab").resolve()
+    """Return the default Vidora download directory (~/Downloads/Vidora)."""
+    return (Path.home() / "Downloads" / "Vidora").resolve()
 
 
 def resolve_download_dir(requested_dir: Optional[str] = None) -> Path:
     """
     Resolve and validate the download directory.
-    If none is provided, returns ~/Downloads/LocalGrab.
+    If none is provided, returns ~/Downloads/Vidora.
     """
     if not requested_dir or not isinstance(requested_dir, str) or not requested_dir.strip():
         target = get_default_download_dir()

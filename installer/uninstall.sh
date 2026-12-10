@@ -9,11 +9,15 @@ OS_NAME="$(uname -s)"
 TARGET_FILES=()
 if [ "$OS_NAME" = "Darwin" ]; then
   TARGET_FILES+=(
+    "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.vidora.host.json"
+    "$HOME/Library/Application Support/Chromium/NativeMessagingHosts/com.vidora.host.json"
     "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.localgrab.host.json"
     "$HOME/Library/Application Support/Chromium/NativeMessagingHosts/com.localgrab.host.json"
   )
 else
   TARGET_FILES+=(
+    "$HOME/.config/google-chrome/NativeMessagingHosts/com.vidora.host.json"
+    "$HOME/.config/chromium/NativeMessagingHosts/com.vidora.host.json"
     "$HOME/.config/google-chrome/NativeMessagingHosts/com.localgrab.host.json"
     "$HOME/.config/chromium/NativeMessagingHosts/com.localgrab.host.json"
   )
@@ -26,10 +30,11 @@ for f in "${TARGET_FILES[@]}"; do
   fi
 done
 
-if [ -f "$HOST_DIR/localgrab-host.sh" ]; then
-  rm -f "$HOST_DIR/localgrab-host.sh"
-  echo "[OK] Removed $HOST_DIR/localgrab-host.sh"
-fi
+for launcher in "$HOST_DIR/vidora-host.sh" "$HOST_DIR/localgrab-host.sh"; do
+  if [ -f "$launcher" ]; then
+    rm -f "$launcher"
+    echo "[OK] Removed $launcher"
+  fi
+done
 
-echo "LocalGrab native host uninstalled."
-
+echo "Vidora native host uninstalled."

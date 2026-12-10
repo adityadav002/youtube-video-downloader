@@ -1,4 +1,4 @@
-"""Versioned protocol schema and input validation for LocalGrab Native Messaging."""
+"""Versioned protocol schema and input validation for Vidora Native Messaging."""
 
 from __future__ import annotations
 
@@ -24,6 +24,9 @@ VALID_COMMANDS = frozenset({
     "update_ytdlp",
     "open_folder",
     "doctor",
+    "save_account_cookies",
+    "disconnect_account",
+    "account_status",
 })
 
 
@@ -85,14 +88,23 @@ def _validate_cookies_browser(value: Any) -> Optional[str]:
 
 
 def _validate_command_payload(cmd_type: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-    if cmd_type in ("ping", "doctor", "update_ytdlp"):
+    if cmd_type in ("ping", "doctor", "update_ytdlp", "disconnect_account", "account_status"):
         return {}
+
+    if cmd_type == "save_account_cookies":
+        cookies_txt = payload.get("cookies_txt")
+        if not isinstance(cookies_txt, str) or not cookies_txt.strip():
+            raise LocalGrabError("INVALID_REQUEST", "cookies_txt must be a non-empty Netscape cookie string.")
+        if len(cookies_txt.encode("utf-8")) > 5 * 1024 * 1024:
+            raise LocalGrabError("INVALID_REQUEST", "cookies_txt exceeds 5 MiB limit.")
+        return {"cookies_txt": cookies_txt}
 
     if cmd_type in ("get_info", "list_formats"):
         _, canonical_url = validate_youtube_url(payload.get("url", ""))
         return {
             "url": canonical_url,
             "cookies_from_browser": _validate_cookies_browser(payload.get("cookies_from_browser")),
+            "use_account_cookies": bool(payload.get("use_account_cookies", False)),
         }
 
     if cmd_type == "start_download":
@@ -157,6 +169,7 @@ def _validate_command_payload(cmd_type: str, payload: Dict[str, Any]) -> Dict[st
             "rate_limit": parse_rate_limit(payload.get("rate_limit")),
             "concurrency": concurrency,
             "cookies_from_browser": _validate_cookies_browser(payload.get("cookies_from_browser")),
+            "use_account_cookies": bool(payload.get("use_account_cookies", False)),
         }
 
     if cmd_type == "cancel":
@@ -217,4 +230,3 @@ def make_event(event_name: str, data: Dict[str, Any]) -> Dict[str, Any]:
         "event": event_name,
         "data": data,
     }
-

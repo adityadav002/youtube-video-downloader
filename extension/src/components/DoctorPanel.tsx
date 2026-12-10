@@ -44,6 +44,15 @@ export function DoctorPanel({
     }
   };
 
+  const runtimeSummary =
+    report?.js_runtime_details && report.js_runtime_details.length > 0
+      ? report.js_runtime_details
+          .map((r) => (r.version ? `${r.name} (${r.version})` : r.name))
+          .join(', ')
+      : report?.js_runtimes && report.js_runtimes.length > 0
+        ? report.js_runtimes.join(', ')
+        : null;
+
   return (
     <div className="space-y-3">
       {/* Native Host Connection Status */}
@@ -99,9 +108,9 @@ export function DoctorPanel({
             {hostError && (
               <p className="mt-1 text-light-error dark:text-dark-error">{hostError}</p>
             )}
-            <p className="mt-2 font-medium">Windows (PowerShell):</p>
+            <p className="mt-2 font-medium">Windows (PowerShell or double-click install.cmd):</p>
             <code className="mt-1 block rounded-[6px] bg-dark-surface-container-lowest px-2.5 py-1.5 font-mono text-[11px] text-dark-on-surface">
-              .\installer\install.ps1
+              .\installer\install.cmd
             </code>
             <p className="mt-2 font-medium">macOS / Linux:</p>
             <code className="mt-1 block rounded-[6px] bg-dark-surface-container-lowest px-2.5 py-1.5 font-mono text-[11px] text-dark-on-surface">
@@ -148,6 +157,20 @@ export function DoctorPanel({
             </div>
             <div className="flex items-center justify-between py-2">
               <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Challenge Scripts (EJS)
+              </dt>
+              <dd className="font-mono text-[11px] tabular-nums">
+                {report.ytdlp_ejs_installed ? (
+                  <span className="text-light-success dark:text-dark-success">
+                    {report.ytdlp_ejs_version || 'Installed'}
+                  </span>
+                ) : (
+                  <span className="text-light-warning dark:text-dark-warning">Missing</span>
+                )}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between py-2">
+              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
                 FFmpeg / FFprobe
               </dt>
               <dd className="font-mono text-[11px]">
@@ -162,14 +185,16 @@ export function DoctorPanel({
                 )}
               </dd>
             </div>
-            <div className="flex items-center justify-between py-2">
-              <dt className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                JS Runtimes (EJS)
+            <div className="flex items-center justify-between gap-2 py-2">
+              <dt className="shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                JS Runtimes
               </dt>
-              <dd className="font-mono text-[11px]">
-                {report.js_runtimes.length > 0
-                  ? report.js_runtimes.join(', ')
-                  : 'None (install Deno/Node)'}
+              <dd className="truncate font-mono text-[11px]" title={runtimeSummary || 'None'}>
+                {runtimeSummary ? (
+                  <span className="text-light-success dark:text-dark-success">{runtimeSummary}</span>
+                ) : (
+                  <span className="text-light-warning dark:text-dark-warning">None found</span>
+                )}
               </dd>
             </div>
             <div className="flex items-center justify-between py-2">
@@ -200,6 +225,27 @@ export function DoctorPanel({
               </dd>
             </div>
           </dl>
+
+          {report.fixes && report.fixes.length > 0 && (
+            <div className="space-y-1.5 border-t border-light-outline-variant pt-2.5 dark:border-dark-outline-variant">
+              <p className="text-[11px] font-semibold text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                Recommended Fixes &amp; Notes
+              </p>
+              {report.fixes.map((item) => (
+                <div
+                  key={item.item}
+                  className="rounded-[8px] border border-light-outline-variant bg-light-surface-container-low px-2.5 py-2 text-[11px] dark:border-dark-outline-variant dark:bg-dark-surface-container"
+                >
+                  <span className="font-semibold text-light-on-surface dark:text-dark-on-surface">
+                    {item.item}:
+                  </span>{' '}
+                  <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                    {item.fix}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>
