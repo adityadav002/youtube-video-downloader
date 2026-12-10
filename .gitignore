@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# Node / WXT Extension
+extension/node_modules/
+extension/.output/
+extension/.wxt/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Generated installer artifacts (machine-specific paths)
+host/com.localgrab.host.json
+host/localgrab-host.bat
+host/localgrab-host.sh
+
+# Environment & secrets
+.env
+.env.*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
