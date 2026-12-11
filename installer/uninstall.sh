@@ -11,6 +11,7 @@ if [ "$OS_NAME" = "Darwin" ]; then
   TARGET_FILES+=(
     "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.vidora.host.json"
     "$HOME/Library/Application Support/Chromium/NativeMessagingHosts/com.vidora.host.json"
+    "$HOME/Library/Application Support/Microsoft Edge/NativeMessagingHosts/com.vidora.host.json"
     "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.localgrab.host.json"
     "$HOME/Library/Application Support/Chromium/NativeMessagingHosts/com.localgrab.host.json"
   )
@@ -18,6 +19,7 @@ else
   TARGET_FILES+=(
     "$HOME/.config/google-chrome/NativeMessagingHosts/com.vidora.host.json"
     "$HOME/.config/chromium/NativeMessagingHosts/com.vidora.host.json"
+    "$HOME/.config/microsoft-edge/NativeMessagingHosts/com.vidora.host.json"
     "$HOME/.config/google-chrome/NativeMessagingHosts/com.localgrab.host.json"
     "$HOME/.config/chromium/NativeMessagingHosts/com.localgrab.host.json"
   )

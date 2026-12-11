@@ -19,7 +19,24 @@ const STORAGE_KEYS = {
   CURRENT_VIDEO: 'vidora_current_video',
   LEGACY_HISTORY: 'localgrab_history',
   LEGACY_SETTINGS: 'localgrab_settings',
+  LAST_UPDATE_CHECK: 'vidora_last_update_check',
+  DISMISSED_UPDATE_VERSION: 'vidora_dismissed_update_version',
 };
+
+const GITHUB_LATEST_RELEASE_API =
+  'https://api.github.com/repos/adityadav002/youtube-video-downloader/releases/latest';
+const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+function compareSemver(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const da = pa[i] ?? 0;
+    const db = pb[i] ?? 0;
+    if (da !== db) return da > db ? 1 : -1;
+  }
+  return 0;
+}
 
 const INFO_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -74,6 +91,7 @@ export default defineBackground(() => {
   };
   let accountConnected = false;
   let incognitoSession: IncognitoSession | null = null;
+  let updateAvailable: NativeStateSnapshot['updateAvailable'] = null;
 
   const infoCache = new Map<string, { expiresAt: number; info: VideoInfo }>();
 
@@ -104,6 +122,7 @@ export default defineBackground(() => {
     currentTabVideo,
     accountConnected,
     incognitoLoginPending: incognitoSession !== null,
+    updateAvailable,
   });
 
   const broadcastState = () => {
@@ -511,6 +530,16 @@ export default defineBackground(() => {
       return;
     }
 
+    if (message.type === 'DISMISS_UPDATE') {
+      const dismissedVer = updateAvailable?.version ?? '';
+      updateAvailable = null;
+      void browser.storage.local
+        .set({ [STORAGE_KEYS.DISMISSED_UPDATE_VERSION]: dismissedVer })
+        .then(() => broadcastState());
+      sendResponse({ ok: true });
+      return;
+    }
+
     if (message.type === 'RETRY_CONNECT') {
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
@@ -624,8 +653,44 @@ export default defineBackground(() => {
     return false;
   }) as Parameters<typeof browser.runtime.onMessage.addListener>[0]);
 
+  const checkForUpdatesOnceDaily = async () => {
+    try {
+      const data = await browser.storage.local.get([
+        STORAGE_KEYS.LAST_UPDATE_CHECK,
+        STORAGE_KEYS.DISMISSED_UPDATE_VERSION,
+      ]);
+      const lastCheck = Number(data[STORAGE_KEYS.LAST_UPDATE_CHECK] || 0);
+      if (Date.now() - lastCheck < UPDATE_CHECK_INTERVAL_MS) {
+        return;
+      }
+      await browser.storage.local.set({ [STORAGE_KEYS.LAST_UPDATE_CHECK]: Date.now() });
+
+      const resp = await fetch(GITHUB_LATEST_RELEASE_API, {
+        headers: { Accept: 'application/vnd.github+json' },
+      });
+      if (!resp.ok) return;
+      const json = (await resp.json()) as { tag_name?: string; html_url?: string };
+      const latestVer = (json.tag_name || '').replace(/^v/i, '').trim();
+      const currentVer = browser.runtime.getManifest().version;
+      const dismissed = String(data[STORAGE_KEYS.DISMISSED_UPDATE_VERSION] || '');
+
+      if (latestVer && compareSemver(latestVer, currentVer) > 0 && dismissed !== latestVer) {
+        updateAvailable = {
+          version: latestVer,
+          url:
+            json.html_url ||
+            'https://github.com/adityadav002/youtube-video-downloader/releases/latest',
+        };
+        broadcastState();
+      }
+    } catch {
+      // Ignore network/offline update check failures
+    }
+  };
+
   void loadPersistedState().then(() => {
     ensureConnected();
     void syncActiveTab();
+    void checkForUpdatesOnceDaily();
   });
 });

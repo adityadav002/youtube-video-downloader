@@ -106,3 +106,59 @@ def test_account_cookie_save_and_disconnect(tmp_path: Path):
     res2 = host_mod.disconnect_account(cookie_path=ck_path)
     assert res2["connected"] is False
     assert not ck_path.exists()
+
+
+def test_frozen_update_ytdlp_installs_into_override_dir(tmp_path: Path):
+    import hashlib
+    import io as _io
+    import json as _json
+    import zipfile
+    from localgrab_host import doctor as doctor_mod
+
+    wheel_buf = _io.BytesIO()
+    with zipfile.ZipFile(wheel_buf, "w") as zf:
+        zf.writestr("yt_dlp/__init__.py", "__version__ = '2099.01.01'\n")
+        zf.writestr("yt_dlp/version.py", "__version__ = '2099.01.01'\n")
+    wheel_bytes = wheel_buf.getvalue()
+    wheel_sha = hashlib.sha256(wheel_bytes).hexdigest()
+
+    pypi_meta = _json.dumps({
+        "info": {"version": "2099.01.01"},
+        "urls": [{
+            "packagetype": "bdist_wheel",
+            "filename": "yt_dlp-2099.01.01-py3-none-any.whl",
+            "url": "https://files.pythonhosted.org/fake.whl",
+            "digests": {"sha256": wheel_sha},
+        }],
+    }).encode("utf-8")
+
+    class FakeResp:
+        def __init__(self, data: bytes) -> None:
+            self._data = data
+
+        def read(self) -> bytes:
+            return self._data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+    def fake_urlopen(req, timeout=30, context=None):
+        url = req.full_url if hasattr(req, "full_url") else str(req)
+        if "pypi.org" in url:
+            return FakeResp(pypi_meta)
+        return FakeResp(wheel_bytes)
+
+    override_dir = tmp_path / "yt_dlp_override"
+    with (
+        patch.object(doctor_mod.sys, "frozen", True, create=True),
+        patch.object(doctor_mod, "YTDLP_OVERRIDE_DIR", override_dir),
+        patch.object(doctor_mod.urllib.request, "urlopen", side_effect=fake_urlopen),
+    ):
+        res = doctor_mod.update_ytdlp()
+
+    assert res["updated"] is True
+    assert (override_dir / "yt_dlp" / "version.py").exists()
+

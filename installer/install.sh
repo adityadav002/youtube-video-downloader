@@ -32,9 +32,14 @@ if [ "$JS_FOUND" -eq 0 ]; then
   echo "Fix: Install Deno (https://deno.land) or Node.js (https://nodejs.org)."
 fi
 
+# Support PyInstaller onedir binary (vidora-host/vidora-host) or source Python venv
 BUNDLED_BIN=""
-for candidate in "$HOST_DIR/vidora-host" "$HOST_DIR/dist/vidora-host"; do
-  if [ -x "$candidate" ]; then
+for candidate in \
+  "$HOST_DIR/vidora-host/vidora-host" \
+  "$HOST_DIR/dist/vidora-host/vidora-host" \
+  "$HOST_DIR/vidora-host" \
+  "$HOST_DIR/dist/vidora-host"; do
+  if [ -f "$candidate" ] && [ -x "$candidate" ]; then
     BUNDLED_BIN="$candidate"
     break
   fi
@@ -76,11 +81,13 @@ if [ "$OS_NAME" = "Darwin" ]; then
   TARGET_DIRS+=(
     "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
     "$HOME/Library/Application Support/Chromium/NativeMessagingHosts"
+    "$HOME/Library/Application Support/Microsoft Edge/NativeMessagingHosts"
   )
 else
   TARGET_DIRS+=(
     "$HOME/.config/google-chrome/NativeMessagingHosts"
     "$HOME/.config/chromium/NativeMessagingHosts"
+    "$HOME/.config/microsoft-edge/NativeMessagingHosts"
   )
 fi
 
@@ -94,4 +101,15 @@ for dir in "${TARGET_DIRS[@]}"; do
   rm -f "$dir/com.localgrab.host.json"
 done
 
-echo "Installation complete! Reload Vidora in chrome://extensions."
+EXT_DIR="$REPO_ROOT/extension/.output/chrome-mv3"
+if [ -d "$EXT_DIR" ]; then
+  if command -v pbcopy >/dev/null 2>&1; then
+    printf "%s" "$EXT_DIR" | pbcopy && echo "[OK] Extension path copied to clipboard: $EXT_DIR"
+  elif command -v wl-copy >/dev/null 2>&1; then
+    printf "%s" "$EXT_DIR" | wl-copy && echo "[OK] Extension path copied to clipboard: $EXT_DIR"
+  elif command -v xclip >/dev/null 2>&1; then
+    printf "%s" "$EXT_DIR" | xclip -selection clipboard && echo "[OK] Extension path copied to clipboard: $EXT_DIR"
+  fi
+fi
+
+echo "Installation complete! Load unpacked in chrome://extensions and reload Vidora."

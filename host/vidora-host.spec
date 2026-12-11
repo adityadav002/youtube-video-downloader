@@ -5,7 +5,7 @@ datas = []
 binaries = []
 hiddenimports = []
 
-for pkg in ("yt_dlp", "yt_dlp_ejs"):
+for pkg in ("yt_dlp", "yt_dlp_ejs", "certifi"):
     try:
         d, b, h = collect_all(pkg)
         datas += d
@@ -31,9 +31,8 @@ pyz = PYZ(a.pure)
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
     [],
+    exclude_binaries=True,
     name="vidora-host",
     debug=False,
     bootloader_ignore_signals=False,
@@ -42,3 +41,12 @@ exe = EXE(
     console=True,
 )
 
+coll = COLLECT(
+    exe,
+    a.binaries,
+    a.datas,
+    strip=False,
+    upx=True,
+    upx_exclude=[],
+    name="vidora-host",
+)

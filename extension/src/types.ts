@@ -120,6 +120,10 @@ export interface NativeStateSnapshot {
   };
   accountConnected: boolean;
   incognitoLoginPending: boolean;
+  updateAvailable?: {
+    version: string;
+    url: string;
+  } | null;
 }
 
 export type HostRequestType =

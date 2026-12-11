@@ -7,6 +7,7 @@ $HostDir = Join-Path $RepoRoot "host"
 
 $RegistryPaths = @(
     "HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.vidora.host",
+    "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\com.vidora.host",
     "HKCU:\Software\Chromium\NativeMessagingHosts\com.vidora.host",
     "HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.localgrab.host",
     "HKCU:\Software\Chromium\NativeMessagingHosts\com.localgrab.host"

@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vidora — Local Video Downloader</title>
+  <style>
+    :root {
+      --bg: #0b0d11;
+      --surface: #12151c;
+      --surface-2: #181c25;
+      --border: #222733;
+      --text: #eef0f6;
+      --muted: #8e96a8;
+      --primary: #818cf8;
+      --primary-fg: #0f1129;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; padding: 48px 20px 72px; }
+    h1, h2, h3 { margin: 0 0 12px; letter-spacing: -0.02em; }
+    h1 { font-size: 2.2rem; }
+    h2 { font-size: 1.35rem; margin-top: 40px; }
+    p { color: var(--muted); margin: 0 0 14px; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--primary);
+      margin-bottom: 14px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 24px 0; }
+    .btn {
+      display: block;
+      text-align: center;
+      padding: 12px 16px;
+      border-radius: 10px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .btn.primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+    .btn:hover { opacity: 0.92; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    .shot {
+      margin-top: 10px;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 28px 16px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      background: var(--surface-2);
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--surface-2);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 13px;
+    }
+    .note {
+      border-left: 3px solid var(--warn);
+      background: var(--surface);
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    footer { margin-top: 48px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 20px; }
+    a { color: var(--primary); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <span class="badge">100% Local · Zero Telemetry · MIT Licensed</span>
+    <h1>Vidora</h1>
+    <p>Personal-use Chrome extension + local native messaging helper powered by <code>yt-dlp</code> and <code>FFmpeg</code>. Everything runs on your machine.</p>
+
+    <div class="grid">
+      <a class="btn primary" href="https://github.com/adityadav002/youtube-video-downloader/releases/latest">Download for Windows (.exe)</a>
+      <a class="btn" href="https://github.com/adityadav002/youtube-video-downloader/releases/latest">macOS Host (.zip)</a>
+      <a class="btn" href="https://github.com/adityadav002/youtube-video-downloader/releases/latest">Linux Host (.zip)</a>
+      <a class="btn" href="https://github.com/adityadav002/youtube-video-downloader/releases/latest">Extension (.zip)</a>
+    </div>
+
+    <div class="note">
+      <strong>Why isn't Vidora on the Chrome Web Store?</strong><br />
+      Google's Chrome Web Store policy prohibits extensions that download online video streams, and Chrome blocks self-hosted <code>.crx</code> installs for normal users. Loading the unpacked extension from a permanent local folder is the standard supported path.
+    </div>
+
+    <h2>3-Step Install Guide</h2>
+    <div class="card">
+      <h3>Step 1 — Run the Installer</h3>
+      <p>On Windows, run <code>Vidora-Setup-*.exe</code> (no admin required). It installs the standalone host and extension to <code>%LOCALAPPDATA%\Vidora</code>, copies the extension folder path to your clipboard, and opens <code>chrome://extensions</code>. On macOS/Linux, extract the release zip and run <code>./installer/install.sh</code>.</p>
+      <div class="shot">[Screenshot placeholder: Windows installer copying extension path &amp; opening chrome://extensions]</div>
+    </div>
+    <div class="card">
+      <h3>Step 2 — Load Unpacked in Chrome</h3>
+      <p>In <code>chrome://extensions</code>, enable <strong>Developer mode</strong> (top-right), click <strong>Load unpacked</strong>, and paste the path from your clipboard (<code>%LOCALAPPDATA%\Vidora\extension</code>).</p>
+      <div class="shot">[Screenshot placeholder: Chrome Developer mode + Load unpacked dialog]</div>
+    </div>
+    <div class="card">
+      <h3>Step 3 — Verify in Doctor</h3>
+      <p>Click the Vidora toolbar icon and open the <strong>Doctor</strong> tab to confirm the native host, <code>yt-dlp</code>, <code>FFmpeg</code>, and a JS runtime (<code>deno</code> or <code>node</code>) are detected.</p>
+      <div class="shot">[Screenshot placeholder: Vidora Doctor tab showing all green checks]</div>
+    </div>
+
+    <h2>Troubleshooting</h2>
+    <div class="card">
+      <h3>Windows SmartScreen warning</h3>
+      <p>Because the Windows installer is not EV code-signed, Windows Defender SmartScreen may show <em>"Windows protected your PC"</em>. Click <strong>More info</strong> → <strong>Run anyway</strong> (or verify the SHA-256 checksum in <code>SHA256SUMS.txt</code> from the GitHub Release).</p>
+    </div>
+    <div class="card">
+      <h3>Chrome Developer mode warning</h3>
+      <p>Chrome may periodically show a banner reminding you that unpacked/developer-mode extensions are enabled. Click <strong>Keep</strong> or dismiss it; do not remove the <code>%LOCALAPPDATA%\Vidora\extension</code> folder.</p>
+    </div>
+    <div class="card">
+      <h3>"Access to the specified native messaging host is forbidden"</h3>
+      <p>This means the Extension ID in Chrome does not match <code>allowed_origins</code> in <code>com.vidora.host.json</code>. Open the <strong>Doctor</strong> tab to see your current Extension ID and re-run the installer with <code>-ExtensionId &lt;your-id&gt;</code>.</p>
+    </div>
+    <div class="card">
+      <h3>Missing FFmpeg or JS Runtime</h3>
+      <p>1080p+/4K MP4 merging and M4A/MP3 audio require <code>FFmpeg</code>, and modern <code>yt-dlp</code> requires <code>deno</code> or <code>node</code>. The Windows installer offers to install both via <code>winget</code>, and <strong>Doctor</strong> lists OS-specific commands if either is missing.</p>
+    </div>
+
+    <footer>
+      <p>Intended strictly for personal use on content you own, have permission to download, or that is licensed for reuse. <a href="https://github.com/adityadav002/youtube-video-downloader/blob/main/PRIVACY.md">Privacy Policy</a> · <a href="https://github.com/adityadav002/youtube-video-downloader/blob/main/LICENSE">MIT License</a></p>
+    </footer>
+  </main>
+</body>
+</html>
+

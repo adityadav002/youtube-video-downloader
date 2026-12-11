@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import importlib.util
+import json
 import os
 import platform
 import shutil
 import socket
+import ssl
 import subprocess
 import sys
+import tempfile
+import urllib.request
+import zipfile
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
-from .constants import ACCOUNT_COOKIE_FILE
+from .constants import ACCOUNT_COOKIE_FILE, YTDLP_OVERRIDE_DIR
 from .errors import LocalGrabError
 from .security import resolve_download_dir, resolve_safe_path
 
@@ -201,20 +208,90 @@ def run_doctor() -> Dict[str, Any]:
     }
 
 
+def _install_pypi_wheel(package_name: str, target_dir: Path) -> str:
+    """Download pure-Python wheel from PyPI, verify SHA-256, and extract into user-writable target_dir."""
+    api_url = f"https://pypi.org/pypi/{package_name}/json"
+    ctx = ssl.create_default_context()
+    try:
+        import certifi  # type: ignore
+
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        pass
+
+    req = urllib.request.Request(api_url, headers={"User-Agent": "Vidora-Host/0.2"})
+    with urllib.request.urlopen(req, timeout=30, context=ctx) as resp:
+        meta = json.loads(resp.read().decode("utf-8"))
+
+    version = str(meta["info"]["version"])
+    wheel_info = None
+    for item in meta.get("urls", []):
+        if item.get("packagetype") == "bdist_wheel" and item.get("filename", "").endswith("py3-none-any.whl"):
+            wheel_info = item
+            break
+    if not wheel_info:
+        raise LocalGrabError("DOWNLOAD_ERROR", f"No universal wheel found on PyPI for {package_name}.")
+
+    expected_sha256 = (wheel_info.get("digests") or {}).get("sha256")
+    wheel_url = wheel_info["url"]
+
+    with tempfile.NamedTemporaryFile(suffix=".whl", delete=False) as tmp:
+        tmp_path = Path(tmp.name)
+
+    try:
+        whl_req = urllib.request.Request(wheel_url, headers={"User-Agent": "Vidora-Host/0.2"})
+        with urllib.request.urlopen(whl_req, timeout=120, context=ctx) as resp:
+            data = resp.read()
+        if expected_sha256:
+            actual = hashlib.sha256(data).hexdigest()
+            if actual.lower() != expected_sha256.lower():
+                raise LocalGrabError("DOWNLOAD_ERROR", f"SHA-256 mismatch while updating {package_name}.")
+        tmp_path.write_bytes(data)
+
+        target_dir.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(tmp_path, "r") as zf:
+            zf.extractall(target_dir)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    return version
+
+
 def update_ytdlp() -> Dict[str, Any]:
-    """Upgrade yt-dlp in the current Python environment using pip (no shell=True)."""
+    """
+    Upgrade yt-dlp:
+    - When frozen (PyInstaller), downloads verified wheels into user-writable ~/.vidora/yt_dlp_override.
+    - When running from source venv, upgrades via pip.
+    """
     prev_version = get_ytdlp_version()
-    cmd = [sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp"]
-    proc = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        timeout=180,
-        shell=False,
-    )
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or "pip upgrade failed").strip()
-        raise LocalGrabError("DOWNLOAD_ERROR", f"Failed to update yt-dlp: {err[-400:]}")
+
+    if getattr(sys, "frozen", False):
+        try:
+            curr_version = _install_pypi_wheel("yt-dlp", YTDLP_OVERRIDE_DIR)
+            try:
+                _install_pypi_wheel("yt-dlp-ejs", YTDLP_OVERRIDE_DIR)
+            except Exception:
+                pass
+            if str(YTDLP_OVERRIDE_DIR) not in sys.path:
+                sys.path.insert(0, str(YTDLP_OVERRIDE_DIR))
+            output_msg = f"Installed yt-dlp {curr_version} into {YTDLP_OVERRIDE_DIR}"
+        except LocalGrabError:
+            raise
+        except Exception as exc:
+            raise LocalGrabError("DOWNLOAD_ERROR", f"Failed to update yt-dlp: {exc}") from exc
+    else:
+        cmd = [sys.executable, "-m", "pip", "install", "--upgrade", "yt-dlp[default]"]
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            shell=False,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "pip upgrade failed").strip()
+            raise LocalGrabError("DOWNLOAD_ERROR", f"Failed to update yt-dlp: {err[-400:]}")
+        output_msg = (proc.stdout or "").strip()[-500:]
 
     try:
         import yt_dlp.version  # type: ignore
@@ -228,7 +305,8 @@ def update_ytdlp() -> Dict[str, Any]:
         "updated": True,
         "previous_version": prev_version,
         "current_version": curr_version,
-        "output": (proc.stdout or "").strip()[-500:],
+        "override_dir": str(YTDLP_OVERRIDE_DIR) if getattr(sys, "frozen", False) else None,
+        "output": output_msg,
     }
 
 

@@ -22,9 +22,10 @@ PROGRESS_INTERVAL_SEC = 0.25
 # Cache extract_info results per video_id to avoid redundant YouTube requests
 INFO_CACHE_TTL_SEC = 300.0
 
-# Private storage location for optional account cookies
+# Private storage location for optional account cookies & runtime yt-dlp updates
 VIDORA_DATA_DIR = Path.home() / ".vidora"
 ACCOUNT_COOKIE_FILE = VIDORA_DATA_DIR / "cookies.txt"
+YTDLP_OVERRIDE_DIR = VIDORA_DATA_DIR / "yt_dlp_override"
 
 DEFAULT_FILENAME_TEMPLATE = "%(title)s [%(id)s]"
 SUPPORTED_PRESETS = ("best_mp4", "video_resolution", "audio_m4a", "audio_mp3")

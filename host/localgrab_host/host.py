@@ -18,7 +18,12 @@ from .constants import (
     HOST_VERSION,
     PROTOCOL_VERSION,
     VIDORA_DATA_DIR,
+    YTDLP_OVERRIDE_DIR,
 )
+
+# Prefer runtime-updated yt-dlp/yt-dlp-ejs stored in user-writable ~/.vidora/yt_dlp_override
+if YTDLP_OVERRIDE_DIR.exists() and str(YTDLP_OVERRIDE_DIR) not in sys.path:
+    sys.path.insert(0, str(YTDLP_OVERRIDE_DIR))
 from .doctor import open_folder, run_doctor, update_ytdlp
 from .downloader import DownloadManager
 from .errors import LocalGrabError

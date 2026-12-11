@@ -19,21 +19,26 @@ jobs:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: extension/package-lock.json
-      - name: Install, test, and package extension
+      - name: Install, test, build, and zip extension
         working-directory: extension
         run: |
           npm ci
           npm test
           npm run typecheck
+          npm run build
           npm run zip
-      - name: Prepare extension artifact
+      - name: Prepare extension zip
         run: |
           mkdir -p release-artifacts
           cp extension/.output/*-chrome.zip release-artifacts/vidora-extension.zip || (cd extension/.output/chrome-mv3 && zip -r ../../../release-artifacts/vidora-extension.zip .)
       - uses: actions/upload-artifact@v4
         with:
-          name: vidora-extension
+          name: vidora-extension-zip
           path: release-artifacts/vidora-extension.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vidora-extension-unpacked
+          path: extension/.output/chrome-mv3
 
   build-host:
     strategy:
@@ -42,13 +47,10 @@ jobs:
         include:
           - os: windows-latest
             artifact: vidora-host-windows.zip
-            bin: vidora-host.exe
           - os: ubuntu-latest
             artifact: vidora-host-linux.zip
-            bin: vidora-host
           - os: macos-latest
             artifact: vidora-host-macos.zip
-            bin: vidora-host
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -61,14 +63,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pyinstaller pytest
           python -m pytest
-      - name: Build standalone host binary with PyInstaller
+      - name: Build onedir host binary with PyInstaller
         working-directory: host
         run: pyinstaller vidora-host.spec --noconfirm
-      - name: Package host & installer
+      - name: Package host onedir & installer
         shell: bash
         run: |
           mkdir -p pkg/host pkg/installer
-          cp host/dist/${{ matrix.bin }} pkg/host/
+          cp -r host/dist/vidora-host pkg/host/vidora-host
           cp installer/* pkg/installer/
           if [ "${{ matrix.os }}" = "windows-latest" ]; then
             powershell -Command "Compress-Archive -Path pkg/* -DestinationPath ${{ matrix.artifact }} -Force"
@@ -79,17 +81,57 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.artifact }}
+      - if: matrix.os == 'windows-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vidora-host-windows-onedir
+          path: host/dist/vidora-host
+
+  build-windows-installer:
+    needs: [build-extension, build-host]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: vidora-extension-unpacked
+          path: extension/.output/chrome-mv3
+      - uses: actions/download-artifact@v4
+        with:
+          name: vidora-host-windows-onedir
+          path: host/dist/vidora-host
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+      - name: Build Windows Installer
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}" -replace '^v', ''
+          if (-not $ver -or $ver -eq 'main') { $ver = "0.1.0" }
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$ver" "installer\vidora-setup.iss"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vidora-windows-setup
+          path: dist/Vidora-Setup-*.exe
 
   release:
-    needs: [build-extension, build-host]
+    needs: [build-extension, build-host, build-windows-installer]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          path: dist
+          path: release-files
+          pattern: vidora-*
           merge-multiple: true
+      - name: Generate SHA-256 checksums
+        working-directory: release-files
+        run: |
+          rm -rf vidora-host-windows-onedir chrome-mv3
+          find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/*
-
+          files: |
+            release-files/*.zip
+            release-files/*.exe
+            release-files/SHA256SUMS.txt

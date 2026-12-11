@@ -16,8 +16,10 @@ $ManifestOut = Join-Path $HostDir "com.vidora.host.json"
 
 Write-Host "=== Vidora Native Host Installer (Windows) ===" -ForegroundColor Cyan
 
-# Check for pre-built PyInstaller binary (from GitHub Releases)
+# Check for pre-built PyInstaller binary (onedir or onefile from GitHub Releases)
 $BundledExe = @(
+    (Join-Path $HostDir "vidora-host\vidora-host.exe"),
+    (Join-Path $HostDir "dist\vidora-host\vidora-host.exe"),
     (Join-Path $HostDir "vidora-host.exe"),
     (Join-Path $HostDir "dist\vidora-host.exe")
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -84,9 +86,10 @@ $EscapedHost = $HostExecutable.Replace("\", "\\")
 $ManifestJson = $Template.Replace("__HOST_PATH__", $EscapedHost).Replace("__EXTENSION_ID__", $ExtensionId)
 Set-Content -Path $ManifestOut -Value $ManifestJson -Encoding Utf8
 
-# Register in HKCU for Google Chrome and Chromium
+# Register in HKCU for Google Chrome, Microsoft Edge, and Chromium
 $RegistryPaths = @(
     "HKCU:\Software\Google\Chrome\NativeMessagingHosts\com.vidora.host",
+    "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\com.vidora.host",
     "HKCU:\Software\Chromium\NativeMessagingHosts\com.vidora.host"
 )
 

@@ -7,7 +7,7 @@ import {
   DownloadCloud,
   AlertTriangle,
 } from 'lucide-react';
-import type { DoctorReport } from '../types';
+import { PINNED_EXTENSION_ID, type DoctorReport } from '../types';
 
 interface DoctorPanelProps {
   connected: boolean;
@@ -53,8 +53,24 @@ export function DoctorPanel({
         ? report.js_runtimes.join(', ')
         : null;
 
+  const runtimeId = typeof browser !== 'undefined' ? browser.runtime?.id : PINNED_EXTENSION_ID;
+  const wrongExtensionId = Boolean(runtimeId && runtimeId !== PINNED_EXTENSION_ID);
+
   return (
     <div className="space-y-3">
+      {wrongExtensionId && (
+        <div className="rounded-[12px] border border-light-outline-variant bg-light-error-container p-3.5 text-[11px] text-light-on-error-container dark:border-dark-outline-variant dark:bg-dark-error-container dark:text-dark-on-error-container">
+          <p className="font-semibold">Extension ID mismatch detected</p>
+          <p className="mt-1">
+            Current ID: <code className="font-mono">{runtimeId}</code> (expected{' '}
+            <code className="font-mono">{PINNED_EXTENSION_ID}</code>). Re-run the installer with your ID:
+          </p>
+          <code className="mt-1.5 block rounded-[6px] bg-dark-surface-container-lowest px-2.5 py-1.5 font-mono text-[10px] text-dark-on-surface">
+            .\installer\install.cmd -ExtensionId {runtimeId}
+          </code>
+        </div>
+      )}
+
       {/* Native Host Connection Status */}
       <div className="rounded-[12px] border border-light-outline-variant bg-light-surface-container-lowest p-3.5 dark:border-dark-outline-variant dark:bg-dark-surface-container-low">
         <div className="flex items-center justify-between gap-2">
@@ -89,12 +105,15 @@ export function DoctorPanel({
             )}
             <button
               type="button"
-              onClick={onRefresh}
-              disabled={loading || !connected}
+              onClick={() => {
+                if (!connected) onReconnect();
+                onRefresh();
+              }}
+              disabled={loading}
               className="inline-flex items-center gap-1 rounded-[6px] border border-light-outline-variant bg-light-surface-container-low px-2.5 py-1 text-[11px] font-medium text-light-on-surface transition hover:border-light-primary disabled:opacity-50 dark:border-dark-outline-variant dark:bg-dark-surface-container dark:text-dark-on-surface dark:hover:border-dark-primary"
             >
               <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} />
-              Check
+              Re-check
             </button>
           </div>
         </div>

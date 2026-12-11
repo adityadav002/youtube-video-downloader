@@ -20,6 +20,8 @@ import {
   LogIn,
   LogOut,
   Upload,
+  ExternalLink,
+  X,
 } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
@@ -385,9 +387,11 @@ export default function App() {
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
-          <span
-            title={state.connected ? 'Host connected' : 'Host disconnected'}
-            className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 dark:border-dark-outline-variant dark:bg-dark-surface-container"
+          <button
+            type="button"
+            onClick={() => setTab('doctor')}
+            title={state.connected ? 'Host connected — open Doctor' : 'Host disconnected — open Doctor'}
+            className="inline-flex items-center gap-1.5 rounded-full border border-light-outline-variant bg-light-surface-container-low px-2 py-0.5 transition hover:border-light-primary dark:border-dark-outline-variant dark:bg-dark-surface-container dark:hover:border-dark-primary"
           >
             <span
               role="status"
@@ -401,7 +405,7 @@ export default function App() {
             <span className="text-[11px] font-medium leading-[14px] tracking-[0.2px] text-light-on-surface-variant dark:text-dark-on-surface-variant">
               {state.connected ? 'Host' : 'Offline'}
             </span>
-          </span>
+          </button>
 
           <button
             type="button"
@@ -461,6 +465,29 @@ export default function App() {
           );
         })}
       </nav>
+
+      {/* Update Available Banner */}
+      {state.updateAvailable && (
+        <div className="mx-4 mt-3 flex shrink-0 items-center justify-between gap-2 rounded-[8px] border border-light-outline-variant bg-light-primary-container px-3 py-2 text-[11px] text-light-on-primary-container dark:border-dark-outline-variant dark:bg-dark-primary-container dark:text-dark-on-primary-container">
+          <a
+            href={state.updateAvailable.url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 font-medium hover:underline"
+          >
+            <span>Update available (v{state.updateAvailable.version})</span>
+            <ExternalLink className="h-3 w-3 shrink-0" />
+          </a>
+          <button
+            type="button"
+            aria-label="Dismiss update notice"
+            onClick={() => void sendBgMessage({ type: 'DISMISS_UPDATE' })}
+            className="rounded p-0.5 opacity-75 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Host Disconnected Banner */}
       {!state.connected && tab !== 'doctor' && (
